@@ -46,6 +46,14 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 - A lógica do jogo do Gymnasium está em `gymnasium/envs/toy_text/blackjack.py` (funções `draw_card`, `sum_hand`, `usable_ace`, `is_bust`, `score`, `cmp`, `is_natural`). Reaproveite essas funções em vez de reescrever.
 - Hiperparâmetros dos algoritmos ficam nos padrões do SB3 em todas as tarefas, menos na Tarefa G, que é onde o ajuste acontece.
 
+**Velocidade** (medido nesta máquina, 8 CPUs lógicas, ambiente `original`)
+- **Uma thread do torch por processo:** `train.py` e `evaluate.py` chamam `torch.set_num_threads(1)` logo no início. A rede é pequena e não ganha nada com mais threads (PPO: ~1000 passos/s com 1 ou com 4).
+- **Treinos em paralelo:** todo script que roda vários treinos (`tune.py`, `run_all.py`) roda um processo por treino, com `--jobs` (padrão: número de CPUs). Oito treinos ao mesmo tempo dão ~6500 passos/s no total, contra ~1000 em série.
+- **Nunca rodar em paralelo sem a linha das threads:** com as 4 threads padrão do torch, oito treinos simultâneos não terminaram 40 mil passos cada em 9 minutos. Com 1 thread, o mesmo trabalho levou 54 segundos.
+- **Avaliar pela tabela de política:** em toda avaliação com `deterministic=True`, fazer um `predict` só para todos os estados e depois jogar consultando a tabela (~14 mil mãos/s, contra ~2 mil chamando `predict` a cada passo). O resultado é idêntico, mão a mão.
+- **Processos paralelos não escrevem no mesmo arquivo:** cada treino só grava arquivos com o próprio `<env>_<algo>_s<seed>` no nome. Arquivos de resumo (`results/tuning.csv`) são escritos só pelo processo principal, depois que os treinos terminam.
+- **Não usar:** GPU (o gargalo é o custo fixo de cada chamada da rede, não o cálculo) nem vários ambientes no DQN (ele passaria a fazer menos atualizações da rede por passo, ou seja, treinaria menos).
+
 **Avaliação (vale para toda comparação entre agentes)**
 - Todos os agentes são avaliados com a **mesma seed de avaliação** (`--eval-seed`, padrão 10000), para que joguem as mesmas mãos enquanto as decisões coincidirem.
 - O erro padrão do retorno médio é ~0,3 ponto percentual com 100 mil mãos e ~0,1 ponto com 1 milhão. Diferenças menores que isso são ruído. As Tarefas B e D precisam de 1 milhão de mãos por modelo.
@@ -74,20 +82,23 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
    ```
    - `--algo` aceita `ppo` e `dqn`.
    - Envolve o ambiente com `Monitor` do SB3 (log em `results/monitor/<env>_<algo>_s<seed>.monitor.csv`).
-   - Log do TensorBoard em `results/tb/`.
+   - Log do TensorBoard em `results/tb/`, com `tb_log_name=<env>_<algo>_s<seed>`. Com o nome padrão (`PPO`, `DQN`), dois treinos em paralelo podem escolher o mesmo número de execução e gravar na mesma pasta.
    - Salva o modelo em `results/models/<env>_<algo>_s<seed>.zip`.
    - Seed aplicada ao algoritmo (`seed=`) e ao ambiente.
-   - **Curva de aprendizado:** a cada `--eval-freq` passos (padrão 10000), joga `--eval-episodes` mãos (padrão 10000) com `deterministic=True` num ambiente separado e grava `timesteps, mean_return` (medido pelo `game_reward`) em `results/curves/<env>_<algo>_s<seed>.csv`. O log do `Monitor` não serve para comparar: ele inclui a recompensa modelada (Tarefa A) e as jogadas aleatórias de exploração do DQN.
+   - `torch.set_num_threads(1)` no início (ver Convenções, Velocidade).
+   - `--n-envs N` (padrão 1), só para PPO: cria `N` ambientes com `make_vec_env` e usa `n_steps = 2048 // N`, para a rodada continuar com 2048 passos. Com `N = 8` o PPO vai de ~1000 para ~1900 passos/s. Fica em 1 em todas as tarefas, menos na Tarefa F (treinos de 5 milhões de passos). Com `--algo dqn` e `N > 1`, terminar com erro.
+   - **Curva de aprendizado:** a cada `--eval-freq` passos (padrão 10000), joga `--eval-episodes` mãos (padrão 10000) com `deterministic=True` num ambiente separado, pela tabela de política (mesma função do `evaluate.py`), e grava `timesteps, mean_return` (medido pelo `game_reward`) em `results/curves/<env>_<algo>_s<seed>.csv`. O log do `Monitor` não serve para comparar: ele inclui a recompensa modelada (Tarefa A) e as jogadas aleatórias de exploração do DQN.
 2. `blackjack/evaluate.py`, executável como:
    ```bash
    .venv/bin/python -m blackjack.evaluate --env original --algo ppo --seed 0 --episodes 100000
    ```
    - Carrega o modelo salvo e joga `--episodes` mãos com `deterministic=True`, numa seed de avaliação diferente da de treino.
+   - **Joga pela tabela de política**, não chamando `predict` a cada passo: monta a tabela (item "Tabela de política" abaixo) como um dicionário `observação achatada (obs.tobytes()) -> ação` e consulta a cada passo. A função que joga as mãos recebe qualquer função `observação -> ação`, para servir também à curva do `train.py`, ao `--policy basic` e ao `--stochastic`.
    - Mede pela **soma** do `info["game_reward"]` de todos os passos do episódio em que a chave aparece (na Tarefa F um episódio tem até 300 mãos, cada uma com seu `game_reward`; nos outros ambientes a soma tem uma parcela só). Se a chave não aparecer em nenhum passo, usa a soma das recompensas do episódio.
    - Grava `results/eval/<env>_<algo>_s<seed>.csv`, com uma linha, sobrescrito a cada execução: `env, algo, seed, episodes, mean_return, std_return, win_rate, draw_rate, loss_rate`. É um arquivo por avaliação, como em `curves/` e `policies/`: avaliar de novo não duplica linha, e as tarefas que acrescentam colunas (E) ou tags (G) não estragam um arquivo que já existe. Quem lê junta tudo com `glob`.
    - Aceita `--policy basic` no lugar de um modelo, para avaliar a basic strategy (item 3). Nesse caso o arquivo é `results/eval/<env>_basic.csv` e a coluna `algo` vale `basic`.
    - `--eval-seed` (padrão 10000), igual para todos os agentes (ver Convenções).
-   - `--stochastic`: joga amostrando da política em vez de `deterministic=True`. Necessário na Tarefa F, onde a política ótima pode ser aleatória de propósito.
+   - `--stochastic`: joga amostrando da política em vez de `deterministic=True`. Necessário na Tarefa F, onde a política ótima pode ser aleatória de propósito. Aqui a tabela não serve: chama `predict(deterministic=False)` a cada passo.
    - **Tabela de política:** grava em `results/policies/<env>_<algo>_s<seed>.csv` a ação escolhida em **cada estado possível**. Enumerar o produto dos campos `Discrete` do espaço de observação original (antes do `FlattenObservation`), achatar e chamar `predict` uma vez só. Colunas: uma por campo da observação + `action`. É a base dos mapas soma × carta do dealer.
 3. `blackjack/basic_strategy.py`: função `basic_strategy_action(player_sum, dealer_card, usable_ace) -> int` com a tabela de parar/pedir carta da basic strategy para baralho infinito e dealer que para em 17. Serve de referência no ambiente original (só ações 0 e 1).
 4. `tests/test_pipeline.py`:
@@ -96,6 +107,8 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
    - O treino de 1000 passos com `--eval-freq 500 --eval-episodes 200` gera o CSV da curva com 2 linhas no DQN e 4 no PPO. O PPO coleta 2048 passos por rodada mesmo pedindo 1000 (medido no SB3 2.9.2), então avalia em 500, 1000, 1500 e 2000.
    - Avaliar o mesmo modelo duas vezes deixa um arquivo só em `results/eval/`, com uma linha.
    - A tabela de política do `original` tem 704 linhas (32 × 11 × 2) e só ações 0 e 1.
+   - Em 2000 mãos com a mesma seed, jogar pela tabela de política e jogar chamando `predict(deterministic=True)` a cada passo dão a mesma lista de resultados.
+   - PPO com `--n-envs 4` treina 1000 passos e o modelo salvo tem `n_steps == 512`; DQN com `--n-envs 4` termina com erro.
    - Use `tmp_path` do pytest para não sujar `results/`.
 
 **Fora do escopo:** gráficos, notebooks, rodar todas as seeds, ajuste de hiperparâmetros (Tarefa G), política ótima por programação dinâmica (Tarefa H).
@@ -361,7 +374,7 @@ Na simulação da auditoria, os valores iniciais (`threshold = 0,3`, `rate = 0,2
 
 A Etapa 1 mostra que contar dá lucro; não mostra que o agente consegue aprender isso. A vantagem é de ~2% da aposta no true count +5, contra um desvio de ~1,1 × a aposta por mão, então o sinal é fraco.
 
-1. Treinar PPO **sem vigilância** (`rate = 0`) com 1 seed, `gamma = 0.9` e 5 milhões de passos. Sem vigilância a aposta só afeta a mão atual, que acaba em poucos passos; um desconto alto só soma ao retorno o ruído das mãos seguintes.
+1. Treinar PPO **sem vigilância** (`rate = 0`) com 1 seed, `gamma = 0.9`, `--n-envs 8` e 5 milhões de passos (com 8 ambientes o PPO roda ~2× mais rápido; ver Tarefa 0). Sem vigilância a aposta só afeta a mão atual, que acaba em poucos passos; um desconto alto só soma ao retorno o ruído das mãos seguintes.
 2. Avaliar em 4000 sessões contra "não apostar nunca" (lucro 0), `flat_bettor` e `naive_counter`.
 3. **Se o agente não tiver lucro positivo, parar aqui e reportar.** Superar o `flat_bettor` não basta: quem aposta 0 em todas as mãos termina em 0 e supera o `flat_bettor` (-3,0) sem ter aprendido a contar. Sem aprender a apostar com a contagem, não há o que disfarçar, e o experimento com vigilância não mostra nada.
 
@@ -400,7 +413,7 @@ A Etapa 1 mostra que contar dá lucro; não mostra que o agente consegue aprende
 
 **Entregas**
 1. Em `blackjack/train.py`: opção `--hp chave=valor` (repetível), repassada ao construtor do algoritmo. Em `blackjack/train.py` e `blackjack/evaluate.py`: `--tag <nome>`, acrescentada ao nome de todos os arquivos de saída (`<env>_<algo>_s<seed>_<tag>`: modelo, curva, política e avaliação) para não sobrescrever a execução padrão; o arquivo de avaliação ganha a coluna `tag`.
-2. `blackjack/tune.py`: roda a lista acima (treino + avaliação) e grava `results/tuning.csv` com `algo, hp, value, seed, mean_return`.
+2. `blackjack/tune.py`: roda a lista acima (treino + avaliação), um processo por treino, `--jobs` de cada vez (padrão: número de CPUs; ver Convenções, Velocidade). Quando todos terminam, o processo principal lê os arquivos de `results/eval/` e grava `results/tuning.csv` com `algo, hp, value, seed, mean_return`.
 3. `docs/hiperparametros.md`: tabela com média ± desvio por valor, o valor escolhido e **o motivo** em uma frase cada. Conferir os padrões na versão instalada do SB3 antes de escrever a tabela.
 4. Checagem de exploração, em `docs/hiperparametros.md`, seção "Exploração": para o melhor DQN e o melhor PPO, a porcentagem de estados alcançáveis em que a ação coincide com `basic_strategy_action`, separada em "com ás usável" e "sem ás usável". Concordância bem menor nos estados com ás usável (mais raros) indica exploração insuficiente.
 5. `tests/test_tune.py`: `--hp gamma=1.0 --tag g1` treina 1000 passos e gera um `.zip` com a tag no nome.
@@ -457,10 +470,10 @@ Só começa depois que a Tarefa 0 e os ambientes escolhidos estiverem revisados 
 
 ### Etapa 1 — Rodar tudo
 
-**Entregável:** `blackjack/run_all.py`, que treina e avalia 5 seeds × {PPO, DQN} × todos os ambientes de `ENVS` (opção `--envs` para escolher), pulando o que já tem modelo salvo. Avalia também `--policy basic` e, onde existir, `--policy optimal`.
+**Entregável:** `blackjack/run_all.py`, que treina e avalia 5 seeds × {PPO, DQN} × todos os ambientes de `ENVS` (opção `--envs` para escolher), pulando o que já tem modelo salvo. Roda um processo por treino, `--jobs` de cada vez (padrão: número de CPUs; ver Convenções, Velocidade). Avalia também `--policy basic` e, onde existir, `--policy optimal`.
 
 **Verificação**
-- `tests/test_run_all.py`: com `--envs original --seeds 2 --timesteps 1000`, gera 4 modelos e 4 arquivos de agente em `results/eval/`; rodar de novo não treina nada.
+- `tests/test_run_all.py`: com `--envs original --seeds 2 --timesteps 1000`, gera 4 modelos e 4 arquivos de agente em `results/eval/`, tanto com `--jobs 1` quanto com `--jobs 4`; rodar de novo não treina nada.
 - Depois da execução completa: `results/eval/` tem 10 arquivos de agente por ambiente (5 seeds × 2 algoritmos) e existe um CSV de curva e um de política para cada um.
 
 ### Etapa 2 — Gráficos
