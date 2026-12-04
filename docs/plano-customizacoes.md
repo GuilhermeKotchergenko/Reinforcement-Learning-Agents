@@ -57,6 +57,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 **Avaliação (vale para toda comparação entre agentes)**
 - [ ] Todos os agentes são avaliados com a **mesma seed de avaliação** (`--eval-seed`, padrão 10000), para que joguem as mesmas mãos enquanto as decisões coincidirem.
 - [ ] O erro padrão do retorno médio é ~0,3 ponto percentual com 100 mil mãos e ~0,1 ponto com 1 milhão. Diferenças menores que isso são ruído. As Tarefas B e D precisam de 1 milhão de mãos por modelo.
+- [ ] **Comparação entre grupos de seeds:** o erro padrão acima é por mão, dentro de um modelo, e não mede a variação de uma seed para outra, que costuma ser maior. Para comparar ambientes ou algoritmos (ex.: 5 seeds no `original` contra 5 no `double_down`), usar as médias por seed: t de Welch sobre as 5 médias de cada grupo, ou intervalo de confiança de 95% entre seeds. O critério de 2 erros padrão sozinho só vale para um modelo contra uma referência fixa (política ótima, basic strategy).
 - [ ] Retorno não basta: toda hipótese sobre **comportamento** ("para mais cedo", "dobra com 11") é verificada na tabela de política (Tarefa 0, item 2), não no retorno.
 
 **Entregável e verificação (vale para toda tarefa e toda etapa)**
@@ -491,7 +492,9 @@ Só começa depois que a Tarefa 0 e os ambientes escolhidos estiverem revisados 
 
 **Entregável:** `docs/resultados.md`, com uma linha por hipótese das Tarefas A–F: a hipótese, o número que a testa (com erro padrão), a figura correspondente e o veredito (confirmada, refutada ou dentro do ruído).
 
-**Verificação:** toda hipótese do plano tem linha na tabela, e nenhum veredito "confirmada" ou "refutada" se apoia numa diferença menor que 2 erros padrão.
+**Verificação**
+- [ ] Toda hipótese do plano tem linha na tabela, e nenhum veredito "confirmada" ou "refutada" se apoia numa diferença menor que 2 erros padrão.
+- [ ] Toda comparação entre grupos de seeds (customizado contra original, PPO contra DQN) traz o p-valor do t de Welch sobre as médias por seed, ou o intervalo de confiança de 95% entre seeds (ver Convenções, Avaliação). Veredito "confirmada" ou "refutada" só com p < 0,05.
 
 ### Etapa 4 — Apresentação
 
