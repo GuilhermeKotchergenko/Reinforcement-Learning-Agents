@@ -19,7 +19,7 @@ def train(
     seed: int,
     timesteps: int,
     results_dir: Path = Path("results"),
-):
+) -> Path:
     torch.set_num_threads(1)
 
     run_name = f"{env_name}_{algo_name}_s{seed}"
@@ -53,3 +53,37 @@ def train(
         tensorboard_log=str(tb_dir),
         device="cpu"
     )
+
+    model.learn(
+        total_timesteps=timesteps,
+        tb_log_name=run_name,
+    )
+
+    model_path = models_dir / f"{run_name}.zip"
+
+    model.save(str(model_path))
+
+    env.close()
+
+    return model_path
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Train a Blackjack agent"
+    )
+    parser.add_argument("--env", choices=ENVS.keys(), required=True)
+    parser.add_argument("--algo", choices=ALGORITHMS.keys(), required=True)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--timesteps", type=int, default=200000)
+
+    args = parser.parse_args()
+
+    train(
+        env_name=args.env,
+        algo_name=args.algo,
+        seed=args.seed,
+        timesteps=args.timesteps,
+    )
+
+if __name__ == "__main__":
+    main()
