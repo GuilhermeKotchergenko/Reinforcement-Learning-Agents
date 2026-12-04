@@ -81,12 +81,12 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
    ```bash
    .venv/bin/python -m blackjack.train --env original --algo ppo --seed 0 --timesteps 200000
    ```
-   - [ ] `--algo` aceita `ppo` e `dqn`.
-   - [ ] Envolve o ambiente com `Monitor` do SB3 (log em `results/monitor/<env>_<algo>_s<seed>.monitor.csv`).
-   - [ ] Log do TensorBoard em `results/tb/`, com `tb_log_name=<env>_<algo>_s<seed>`. Com o nome padrão (`PPO`, `DQN`), dois treinos em paralelo podem escolher o mesmo número de execução e gravar na mesma pasta.
-   - [ ] Salva o modelo em `results/models/<env>_<algo>_s<seed>.zip`.
-   - [ ] Seed aplicada ao algoritmo (`seed=`) e ao ambiente.
-   - [ ] `torch.set_num_threads(1)` no início (ver Convenções, Velocidade).
+   - [x] `--algo` aceita `ppo` e `dqn`.
+   - [x] Envolve o ambiente com `Monitor` do SB3 (log em `results/monitor/<env>_<algo>_s<seed>.monitor.csv`).
+   - [x] Log do TensorBoard em `results/tb/`, com `tb_log_name=<env>_<algo>_s<seed>`. Com o nome padrão (`PPO`, `DQN`), dois treinos em paralelo podem escolher o mesmo número de execução e gravar na mesma pasta.
+   - [x] Salva o modelo em `results/models/<env>_<algo>_s<seed>.zip`.
+   - [x] Seed aplicada ao algoritmo (`seed=`) e ao ambiente.
+   - [x] `torch.set_num_threads(1)` no início (ver Convenções, Velocidade).
    - [ ] `--n-envs N` (padrão 1), só para PPO: cria `N` ambientes com `make_vec_env` e usa `n_steps = 2048 // N`, para a rodada continuar com 2048 passos. Com `N = 8` o PPO vai de ~1000 para ~1900 passos/s. Fica em 1 em todas as tarefas, menos na Tarefa F (treinos de 5 milhões de passos). Com `--algo dqn` e `N > 1`, terminar com erro.
    - [ ] **Curva de aprendizado:** a cada `--eval-freq` passos (padrão 10000), joga `--eval-episodes` mãos (padrão 10000) com `deterministic=True` num ambiente separado, pela tabela de política (mesma função do `evaluate.py`), e grava `timesteps, mean_return` (medido pelo `game_reward`) em `results/curves/<env>_<algo>_s<seed>.csv`. O log do `Monitor` não serve para comparar: ele inclui a recompensa modelada (Tarefa A) e as jogadas aleatórias de exploração do DQN.
 2. [ ] `blackjack/evaluate.py`, executável como:
