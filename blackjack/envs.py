@@ -13,4 +13,7 @@ def make_env(**kwargs) -> gym.Env:
 
 
 # Cada customização registra aqui: nome -> função que cria o env já pronto para o SB3.
-ENVS = {"original": make_env}
+# Uma entrada por linha, para que o merge entre tarefas seja só "ficar com as duas linhas".
+ENVS = {
+    "original": make_env,
+}

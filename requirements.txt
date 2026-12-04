@@ -1,12 +1,12 @@
 # torch CPU-only: Blackjack é pequeno, GPU não ajuda e o wheel CUDA tem ~2.5GB
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch
-gymnasium
-stable-baselines3
+# versões fixas: os padrões do SB3 mudam entre versões, e os resultados precisam ser reproduzíveis
+torch==2.15.0
+gymnasium==1.4.0
+stable-baselines3==2.9.2
 tensorboard
 matplotlib
 pandas
 tqdm
-rich
 ipykernel
 pytest
