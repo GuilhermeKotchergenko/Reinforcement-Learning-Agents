@@ -26,6 +26,7 @@ def test_ppo_multiple_events(tmp_path):
 
 def test_dqn_multiple_events(tmp_path):
     """Verifica se o DQN rejeita o trabalho com múltiplos ambientes."""
+
     with pytest.raises(ValueError):
         train(
             env_name="original",
