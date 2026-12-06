@@ -2,11 +2,9 @@ from collections.abc import Callable
 from itertools import product
 from pathlib import Path
 
-from fontTools.ttLib.tables import TupleVariation
 from gymnasium.spaces.utils import flatten
 from gymnasium.wrappers import FlattenObservation
 from stable_baselines3.common.base_class import BaseAlgorithm
-from stable_baselines3.common.policies import BaseModel
 from blackjack.basic_strategy import basic_strategy_action
 from blackjack.envs import ENVS
 
@@ -193,7 +191,7 @@ def build_basic_policy(
 
 
 def evaluate_model(
-        env_name: gym.Env,
+        env_name: str,
         algo_name: str,
         seed: int,
         episodes: int,

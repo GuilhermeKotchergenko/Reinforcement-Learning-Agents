@@ -1,5 +1,4 @@
 import argparse
-from idlelib.iomenu import encoding
 from pathlib import Path
 import torch
 import csv
@@ -52,7 +51,7 @@ class LearningCurveCallback(BaseCallback):
 
         self.next_eval = eval_freq
 
-    def _on_training_start(self) ->  None:
+    def _on_training_start(self) -> None:
         """Inicializa o ficheiro CSV da curva de aprendizagem."""
 
         self.curve_path.parent.mkdir(parents=True, exist_ok=True)
@@ -229,7 +228,7 @@ def train(
         if eval_env is not None:
             eval_env.close()
 
-def main():
+def main() -> None:
     """Interpreta os argumentos do terminal e inicia o treino."""
 
     parser = argparse.ArgumentParser(
