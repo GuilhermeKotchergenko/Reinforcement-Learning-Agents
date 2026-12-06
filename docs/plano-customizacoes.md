@@ -77,7 +77,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 **Objetivo:** treinar PPO ou DQN em qualquer ambiente de `ENVS` e medir o resultado real de jogo, para comparar original vs customizado.
 
 **Entregas**
-1. [ ] `blackjack/train.py`, executável como:
+1. [x] `blackjack/train.py`, executável como:
    ```bash
    .venv/bin/python -m blackjack.train --env original --algo ppo --seed 0 --timesteps 200000
    ```
@@ -88,7 +88,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
    - [x] Seed aplicada ao algoritmo (`seed=`) e ao ambiente.
    - [x] `torch.set_num_threads(1)` no início (ver Convenções, Velocidade).
    - [x] `--n-envs N` (padrão 1), só para PPO: cria `N` ambientes com `make_vec_env` e usa `n_steps = 2048 // N`, para a rodada continuar com 2048 passos. Com `N = 8` o PPO vai de ~1000 para ~1900 passos/s. Fica em 1 em todas as tarefas, menos na Tarefa F (treinos de 5 milhões de passos). Com `--algo dqn` e `N > 1`, terminar com erro.
-   - [ ] **Curva de aprendizado:** a cada `--eval-freq` passos (padrão 10000), joga `--eval-episodes` mãos (padrão 10000) com `deterministic=True` num ambiente separado, pela tabela de política (mesma função do `evaluate.py`), e grava `timesteps, mean_return` (medido pelo `game_reward`) em `results/curves/<env>_<algo>_s<seed>.csv`. O log do `Monitor` não serve para comparar: ele inclui a recompensa modelada (Tarefa A) e as jogadas aleatórias de exploração do DQN.
+   - [x] **Curva de aprendizado:** a cada `--eval-freq` passos (padrão 10000), joga `--eval-episodes` mãos (padrão 10000) com `deterministic=True` num ambiente separado, pela tabela de política (mesma função do `evaluate.py`), e grava `timesteps, mean_return` (medido pelo `game_reward`) em `results/curves/<env>_<algo>_s<seed>.csv`. O log do `Monitor` não serve para comparar: ele inclui a recompensa modelada (Tarefa A) e as jogadas aleatórias de exploração do DQN.
 2. [x] `blackjack/evaluate.py`, executável como:
    ```bash
    .venv/bin/python -m blackjack.evaluate --env original --algo ppo --seed 0 --episodes 100000
