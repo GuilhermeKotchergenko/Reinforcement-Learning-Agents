@@ -6,7 +6,7 @@ Dez tarefas, cada uma para um agente. A **Tarefa 0** (pipeline de treino e avali
 
 | Tarefa | Entrega | Tempo estimado | Depende de |
 | --- | --- | --- | --- |
-| 0. Pipeline | `train.py`, `evaluate.py`, `basic_strategy.py` | ~4h | — |
+| 0. Pipeline | `train.py`, `evaluate.py`, `basic_strategy.py` | ~15h (real) | — |
 | A. Penalidade por carta | `blackjack/hit_penalty.py` | ~1h | — |
 | B. Dealer H17 | `blackjack/dealer_h17.py` | ~2h | — |
 | C. Double down | `blackjack/double_down.py` | ~3–4h | — |
