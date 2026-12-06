@@ -148,15 +148,15 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 **Atenção:** com 100 mil mãos de avaliação o erro padrão é ~0,3 ponto, maior que o efeito. Avaliar com 1 milhão de mãos por modelo (ver Convenções).
 
 **Entregas**
-1. [ ] `blackjack/dealer_h17.py` com:
-   - [ ] Uma subclasse de `BlackjackEnv` que sobrescreve `step`. Ao parar (ação 0), o dealer pede carta enquanto `sum_hand(dealer) < 17` **ou** (`sum_hand(dealer) == 17` **e** `usable_ace(dealer)`). O resto do `step` fica igual ao original.
-   - [ ] `info["game_reward"]` no passo final (igual à recompensa, já que não há modelagem de recompensa).
-   - [ ] `make_dealer_h17_env(**kwargs)`, com `FlattenObservation`. Não precisa registrar no `gym.register`; instancie a classe direto.
-2. [ ] Registro: `"dealer_h17": make_dealer_h17_env` em `ENVS`.
-3. [ ] `tests/test_dealer_h17.py`:
-   - [ ] Montando a mão do dealer à mão (ex.: `[1, 6]`, 17 soft), ao parar o dealer pede mais carta.
-   - [ ] Com `[10, 7]` (17 "hard"), o dealer para.
-   - [ ] Com a mesma seed, uma mão em que o dealer nunca chega a 17 soft dá o mesmo resultado do original.
+1. [x] `blackjack/dealer_h17.py` com:
+   - [x] Uma subclasse de `BlackjackEnv` que sobrescreve `step`. Ao parar (ação 0), o dealer pede carta enquanto `sum_hand(dealer) < 17` **ou** (`sum_hand(dealer) == 17` **e** `usable_ace(dealer)`). O resto do `step` fica igual ao original.
+   - [x] `info["game_reward"]` no passo final (igual à recompensa, já que não há modelagem de recompensa).
+   - [x] `make_dealer_h17_env(**kwargs)`, com `FlattenObservation`. Não precisa registrar no `gym.register`; instancie a classe direto.
+2. [x] Registro: `"dealer_h17": make_dealer_h17_env` em `ENVS`.
+3. [x] `tests/test_dealer_h17.py`:
+   - [x] Montando a mão do dealer à mão (ex.: `[1, 6]`, 17 soft), ao parar o dealer pede mais carta.
+   - [x] Com `[10, 7]` (17 "hard"), o dealer para.
+   - [x] Com a mesma seed, uma mão em que o dealer nunca chega a 17 soft dá o mesmo resultado do original.
 
 **Pronto quando:** o `pytest` passa e o ambiente aparece em `ENVS`.
 
