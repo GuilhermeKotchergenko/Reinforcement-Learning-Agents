@@ -125,15 +125,15 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 **Enquadramento teórico:** a penalidade muda o objetivo, logo muda a política ótima. É o aviso da teórica, "a recompensa diz o quê, não como": equivale a recompensar a captura de peças no xadrez. Na apresentação, descrever como mudança de objetivo, não como ajuda ao aprendizado. Verificar "para mais cedo" na tabela de política.
 
 **Entregas**
-1. [ ] `blackjack/hit_penalty.py` com:
-   - [ ] Um `gym.Wrapper` que soma `penalty` (padrão `-0.1`) à recompensa sempre que a ação for 1 (pedir carta).
-   - [ ] Guarda o resultado real em `info["game_reward"]` no passo final (a recompensa original, sem a penalidade).
-   - [ ] `make_hit_penalty_env(penalty=-0.1, **kwargs)`.
-2. [ ] Registro: `"hit_penalty": make_hit_penalty_env` em `ENVS`.
-3. [ ] `tests/test_hit_penalty.py`:
-   - [ ] Pedir carta sem estourar dá recompensa -0,1.
-   - [ ] No passo final, `game_reward` está em {-1, 0, 1}. Se a última ação foi pedir carta (estourou), `reward = game_reward - 0,1`; se foi parar, `reward = game_reward`.
-   - [ ] `penalty=0` se comporta igual ao original com a mesma seed.
+1. [x] `blackjack/hit_penalty.py` com:
+   - [x] Um `gym.Wrapper` que soma `penalty` (padrão `-0.1`) à recompensa sempre que a ação for 1 (pedir carta).
+   - [x] Guarda o resultado real em `info["game_reward"]` no passo final (a recompensa original, sem a penalidade).
+   - [x] `make_hit_penalty_env(penalty=-0.1, **kwargs)`.
+2. [x] Registro: `"hit_penalty": make_hit_penalty_env` em `ENVS`.
+3. [x] `tests/test_hit_penalty.py`:
+   - [x] Pedir carta sem estourar dá recompensa -0,1.
+   - [x] No passo final, `game_reward` está em {-1, 0, 1}. Se a última ação foi pedir carta (estourou), `reward = game_reward - 0,1`; se foi parar, `reward = game_reward`.
+   - [x] `penalty=0` se comporta igual ao original com a mesma seed.
 
 **Pronto quando:** o `pytest` passa e o ambiente aparece em `ENVS`.
 
