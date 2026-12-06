@@ -1,7 +1,15 @@
 from collections.abc import Callable
+from itertools import product
+
+from fontTools.ttLib.tables import TupleVariation
+from gymnasium.spaces.utils import flatten
+from gymnasium.wrappers import FlattenObservation
+from stable_baselines3.common.base_class import BaseAlgorithm
 
 import gymnasium as gym
 import numpy as np
+from stable_baselines3.common.policies import BaseModel
+
 
 def play_episodes(
         env: gym.Env,
@@ -84,3 +92,66 @@ def calculate_metrics(
         "draw_rate": float(np.mean(rewards == 0)),
         "loss_rate": float(np.mean(rewards < 0)),
     }
+
+
+def enumerate_observations(
+        env: gym.Env,
+) -> tuple[list[tuple[int, ...]], np.ndarray]:
+    """Enumera e transforma todas as observações do ambiente.
+
+    Args:
+        env (gym.Env): Ambiente com FlattenObservation.
+
+    Returns:
+        tuple: Lista de estados originais e array com as respetivas observações achatadas.
+    """
+
+    if not isinstance(env, FlattenObservation):
+        raise ValueError("Expected a FlattenObservation wrapper")
+
+    original_space =env.env.observation_space
+
+    ranges = [
+        range(int(space.start), int(space.start + space.n)) for space in original_space
+    ]
+
+    states = list(product(*ranges))
+
+    # Transforma os estados no formato utilizado pelos modelos do SB3.
+    observations = np.stack([
+        flatten(original_space, state) for state in states
+    ])
+
+    return states, observations
+
+
+def build_policy_table(
+        env: gym.Env,
+        model: BaseAlgorithm,
+) -> tuple[dict[bytes, int], list[tuple[int, ...]]]:
+    """Constrói a tabela de políticas determinística do modelo.
+
+    Args:
+        env (gym.Env): Ambiente utilizado na avaliação.
+        model (BaseAlgorithm): Modelo responsável por escolher as ações.
+
+    Returns:
+        tuple: Dicionário que associa observações a ações e lista de estados com as respetivas ações.
+    """
+
+    states, observations = enumerate_observations(env)
+
+    actions, _ = model.predict(observations, deterministic=True)
+
+    # Associa cada observação à ação determinística do modelo
+    policy_table = {
+        obs.tobytes(): int(action) for obs, action in zip(observations, actions)
+    }
+
+    # Mantém os estados originais para exportação em CSV
+
+    rows = [
+        (*state, int(action)) for state, action in zip(states, actions)
+    ]
+
+    return policy_table, rows
