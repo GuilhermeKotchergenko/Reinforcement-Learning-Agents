@@ -1,8 +1,11 @@
 import pytest
 from stable_baselines3 import PPO
 
+
 from blackjack.train import train
 from blackjack.basic_strategy import basic_strategy_action
+from blackjack.envs import ENVS
+from blackjack.evaluate import build_policy_table, play_episodes
 
 def test_ppo_multiple_events(tmp_path):
     """Verifica se o PPO treina corretamente com os quatro ambientes."""
@@ -79,3 +82,65 @@ def test_basic_strategy_soft(player_sum, dealer_card, expected_action):
     """Verifica as decisões da estratégia básica para mãos soft."""
 
     assert basic_strategy_action(player_sum, dealer_card, True) == expected_action
+
+
+
+def test_policy_table(tmp_path):
+    """Verifica a dimensão e as ações da tabela de políticas."""
+
+    model_path = train(
+        env_name="original",
+        algo_name="ppo",
+        seed=0,
+        timesteps=1000,
+        results_dir=tmp_path,
+    )
+
+    model = PPO.load(str(model_path), device="cpu")
+    env = ENVS["original"]()
+
+    try:
+        policy_table, rows = build_policy_table(env, model)
+
+        assert len(policy_table) == 704
+        assert len(rows) == 704
+
+        assert set(policy_table.values()).issubset({0,1})
+
+    finally:
+        env.close()
+
+
+
+def test_policy_table_equivalence(tmp_path):
+    """Verifica se a tabela reproduz as decisões do modelo."""
+
+    model_path = train(
+        env_name="original",
+        algo_name="ppo",
+        seed=0,
+        timesteps=1000,
+        results_dir=tmp_path,
+    )
+
+    model = PPO.load(str(model_path), device="cpu")
+    env = ENVS["original"]()
+
+    try:
+        policy_table, _ = build_policy_table(env, model)
+
+        def table_policy(obs):
+            return policy_table[obs.tobytes()]
+
+        def model_policy(obs):
+            action, _ = model.predict(obs, deterministic=True)
+            return int(action.item())
+
+        table_returns = play_episodes(env, table_policy, episodes=2000, seed=10000)
+
+        model_returns = play_episodes(env, model_policy, episodes=2000, seed=10000)
+
+        assert table_returns == model_returns
+
+    finally:
+        env.close()
