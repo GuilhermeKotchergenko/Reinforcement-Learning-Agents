@@ -14,6 +14,7 @@ import gymnasium as gym
 import numpy as np
 import torch
 import csv
+import argparse
 
 
 def play_episodes(
@@ -280,6 +281,57 @@ def evaluate_model(
         env.close()
 
 
+def evaluate_basic(
+        env_name: str,
+        episodes: int,
+        results_dir: Path = Path("results"),
+        eval_seed: int = 10000,
+) -> dict[str, float]:
+    """Avalia a estratégia básica do Blackjack original.
+
+    Args:
+        env_name (str): Nome do ambiente.
+        episodes (int): Número de episódios de avaliação.
+        results_dir (Path): Diretório dos resultados.
+        eval_seed (int): Seed utilizada na avaliação.
+
+    Returns:
+        dict[str, float]: Métricas da avaliação.
+    """
+    if env_name != "original":
+        raise ValueError("Basic strategy is only supported for the original environment.")
+
+    torch.set_num_threads(1)
+
+    env = ENVS[env_name]()
+
+    try:
+        policy = build_basic_policy(env)
+
+        returns = play_episodes(
+            env,
+            policy,
+            episodes=episodes,
+            seed=eval_seed,
+        )
+
+        metrics = calculate_metrics(returns)
+
+        save_evaluation_results(
+            env_name=env_name,
+            algo_name="basic",
+            seed=None,
+            episodes=episodes,
+            metrics=metrics,
+            results_dir=results_dir,
+        )
+
+        return metrics
+
+    finally:
+        env.close()
+
+
 def save_evaluation_results(
         env_name: str,
         algo_name: str,
@@ -385,3 +437,56 @@ def save_policy_table(
         writer.writerows(rows)
 
         return file_path
+
+
+def main() -> None:
+    """Processa os argumentos e executa a avaliação."""
+
+    parser = argparse.ArgumentParser(description="Evaluate a Blackjack policy.")
+
+    parser.add_argument("--env", choices=ENVS.keys(), required=True)
+
+    group = parser.add_mutually_exclusive_group(required=True)
+
+    group.add_argument("--algo", choices=["ppo","dqn"])
+    group.add_argument("--policy", choices=["basic"])
+
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--episodes", type=int, default=100000)
+    parser.add_argument("--eval-seed", type=int, default=10000)
+    parser.add_argument("--stochastic", action="store_true")
+
+    args = parser.parse_args()
+
+    if args.episodes <= 0:
+        parser.error("--episodes must be greater than 0")
+
+    if args.policy == "basic":
+        if args.env != "original":
+            parser.error("Basic strategy requires the original environment.")
+
+        if args.stochastic:
+            parser.error("Basic strategy does not support --stochastic.")
+
+        metrics = evaluate_basic(
+            env_name=args.env,
+            episodes=args.episodes,
+            eval_seed=args.eval_seed,
+        )
+
+    else:
+        metrics, _ = evaluate_model(
+            env_name=args.env,
+            algo_name=args.algo,
+            seed=args.seed,
+            episodes=args.episodes,
+            eval_seed=args.eval_seed,
+            stochastic=args.stochastic,
+        )
+
+    print(metrics)
+
+
+
+if __name__ == "__main__":
+    main()
