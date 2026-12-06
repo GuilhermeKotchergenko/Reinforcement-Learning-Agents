@@ -102,12 +102,12 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
    - [x] `--stochastic`: joga amostrando da política em vez de `deterministic=True`. Necessário na Tarefa F, onde a política ótima pode ser aleatória de propósito. Aqui a tabela não serve: chama `predict(deterministic=False)` a cada passo.
    - [x] **Tabela de política:** grava em `results/policies/<env>_<algo>_s<seed>.csv` a ação escolhida em **cada estado possível**. Enumerar o produto dos campos `Discrete` do espaço de observação original (antes do `FlattenObservation`), achatar e chamar `predict` uma vez só. Colunas: uma por campo da observação + `action`. É a base dos mapas soma × carta do dealer.
 3. [x] `blackjack/basic_strategy.py`: função `basic_strategy_action(player_sum, dealer_card, usable_ace) -> int` com a tabela de parar/pedir carta da basic strategy para baralho infinito e dealer que para em 17. Serve de referência no ambiente original (só ações 0 e 1).
-4. [ ] `tests/test_pipeline.py`:
+4. [x] `tests/test_pipeline.py`:
    - [x] Treino de 1000 passos com PPO e com DQN no `original` roda sem erro e gera o `.zip`.
    - [x] A avaliação da basic strategy em 50000 mãos dá `mean_return` entre -0,10 e 0,00 (valor conhecido: cerca de -0,05).
-   - [ ] O treino de 1000 passos com `--eval-freq 500 --eval-episodes 200` gera o CSV da curva com 2 linhas no DQN e 4 no PPO. O PPO coleta 2048 passos por rodada mesmo pedindo 1000 (medido no SB3 2.9.2), então avalia em 500, 1000, 1500 e 2000.
-   - [ ] Avaliar o mesmo modelo duas vezes deixa um arquivo só em `results/eval/`, com uma linha.
-   - [ ] A tabela de política do `original` tem 704 linhas (32 × 11 × 2) e só ações 0 e 1.
+   - [x] O treino de 1000 passos com `--eval-freq 500 --eval-episodes 200` gera o CSV da curva com 2 linhas no DQN e 4 no PPO. O PPO coleta 2048 passos por rodada mesmo pedindo 1000 (medido no SB3 2.9.2), então avalia em 500, 1000, 1500 e 2000.
+   - [x] Avaliar o mesmo modelo duas vezes deixa um arquivo só em `results/eval/`, com uma linha.
+   - [x] A tabela de política do `original` tem 704 linhas (32 × 11 × 2) e só ações 0 e 1.
    - [x] Em 2000 mãos com a mesma seed, jogar pela tabela de política e jogar chamando `predict(deterministic=True)` a cada passo dão a mesma lista de resultados.
    - [x] PPO com `--n-envs 4` treina 1000 passos e o modelo salvo tem `n_steps == 512`; DQN com `--n-envs 4` termina com erro.
    - [x] Use `tmp_path` do pytest para não sujar `results/`.
