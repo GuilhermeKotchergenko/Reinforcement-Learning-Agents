@@ -94,8 +94,8 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
    .venv/bin/python -m blackjack.evaluate --env original --algo ppo --seed 0 --episodes 100000
    ```
    - [ ] Carrega o modelo salvo e joga `--episodes` mãos com `deterministic=True`, numa seed de avaliação diferente da de treino.
-   - [ ] **Joga pela tabela de política**, não chamando `predict` a cada passo: monta a tabela (item "Tabela de política" abaixo) como um dicionário `observação achatada (obs.tobytes()) -> ação` e consulta a cada passo. A função que joga as mãos recebe qualquer função `observação -> ação`, para servir também à curva do `train.py`, ao `--policy basic` e ao `--stochastic`.
-   - [ ] Mede pela **soma** do `info["game_reward"]` de todos os passos do episódio em que a chave aparece (na Tarefa F um episódio tem até 300 mãos, cada uma com seu `game_reward`; nos outros ambientes a soma tem uma parcela só). Se a chave não aparecer em nenhum passo, usa a soma das recompensas do episódio.
+   - [x] **Joga pela tabela de política**, não chamando `predict` a cada passo: monta a tabela (item "Tabela de política" abaixo) como um dicionário `observação achatada (obs.tobytes()) -> ação` e consulta a cada passo. A função que joga as mãos recebe qualquer função `observação -> ação`, para servir também à curva do `train.py`, ao `--policy basic` e ao `--stochastic`.
+   - [x] Mede pela **soma** do `info["game_reward"]` de todos os passos do episódio em que a chave aparece (na Tarefa F um episódio tem até 300 mãos, cada uma com seu `game_reward`; nos outros ambientes a soma tem uma parcela só). Se a chave não aparecer em nenhum passo, usa a soma das recompensas do episódio.
    - [ ] Grava `results/eval/<env>_<algo>_s<seed>.csv`, com uma linha, sobrescrito a cada execução: `env, algo, seed, episodes, mean_return, std_return, win_rate, draw_rate, loss_rate`. É um arquivo por avaliação, como em `curves/` e `policies/`: avaliar de novo não duplica linha, e as tarefas que acrescentam colunas (E) ou tags (G) não estragam um arquivo que já existe. Quem lê junta tudo com `glob`.
    - [ ] Aceita `--policy basic` no lugar de um modelo, para avaliar a basic strategy (item 3). Nesse caso o arquivo é `results/eval/<env>_basic.csv` e a coluna `algo` vale `basic`.
    - [ ] `--eval-seed` (padrão 10000), igual para todos os agentes (ver Convenções).
@@ -104,7 +104,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 3. [x] `blackjack/basic_strategy.py`: função `basic_strategy_action(player_sum, dealer_card, usable_ace) -> int` com a tabela de parar/pedir carta da basic strategy para baralho infinito e dealer que para em 17. Serve de referência no ambiente original (só ações 0 e 1).
 4. [ ] `tests/test_pipeline.py`:
    - [x] Treino de 1000 passos com PPO e com DQN no `original` roda sem erro e gera o `.zip`.
-   - [ ] A avaliação da basic strategy em 50000 mãos dá `mean_return` entre -0,10 e 0,00 (valor conhecido: cerca de -0,05).
+   - [x] A avaliação da basic strategy em 50000 mãos dá `mean_return` entre -0,10 e 0,00 (valor conhecido: cerca de -0,05).
    - [ ] O treino de 1000 passos com `--eval-freq 500 --eval-episodes 200` gera o CSV da curva com 2 linhas no DQN e 4 no PPO. O PPO coleta 2048 passos por rodada mesmo pedindo 1000 (medido no SB3 2.9.2), então avalia em 500, 1000, 1500 e 2000.
    - [ ] Avaliar o mesmo modelo duas vezes deixa um arquivo só em `results/eval/`, com uma linha.
    - [ ] A tabela de política do `original` tem 704 linhas (32 × 11 × 2) e só ações 0 e 1.
