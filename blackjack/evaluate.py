@@ -1,15 +1,19 @@
 from collections.abc import Callable
 from itertools import product
+from pathlib import Path
 
 from fontTools.ttLib.tables import TupleVariation
 from gymnasium.spaces.utils import flatten
 from gymnasium.wrappers import FlattenObservation
 from stable_baselines3.common.base_class import BaseAlgorithm
+from stable_baselines3.common.policies import BaseModel
 from blackjack.basic_strategy import basic_strategy_action
+from blackjack.envs import ENVS
 
 import gymnasium as gym
 import numpy as np
-from stable_baselines3.common.policies import BaseModel
+import torch
+import csv
 
 
 def play_episodes(
@@ -185,3 +189,199 @@ def build_basic_policy(
         return policy_table[obs.tobytes()]
 
     return policy
+
+
+def evaluate_model(
+        env_name: gym.Env,
+        algo_name: str,
+        seed: int,
+        episodes: int,
+        results_dir: Path = Path("results"),
+        eval_seed: int = 10000,
+        stochastic: bool = False,
+) -> tuple[dict[str, float], list[tuple[int, ...]]]:
+    """Avalia um modelo previamente treinado.
+
+    Args:
+        env_name (str): Nome do ambiente de Blackjack.
+        algo_name (str): Algoritmo utilizado no treino.
+        seed (int): Seed utilizada no treino do modelo.
+        episodes (int): Número de episódios de avaliação.
+        results_dir (Path): Diretório dos resultados.
+        eval_seed (int): Seed utilizada durante a avaliação.
+        stochastic (bool): Indica se a avaliação utiliza uma política estocástica em vez de determinística.
+
+    Returns:
+        tuple: Métricas de avaliação e linhas da tabela de políticas.
+    """
+
+    from blackjack.train import ALGORITHMS
+
+    torch.set_num_threads(1)
+
+    run_name = f"{env_name}_{algo_name}_s{seed}"
+
+    model_path = results_dir / "models" / f"{run_name}.zip"
+
+    if not model_path.exists():
+        raise FileNotFoundError(f"Model not found: {model_path}")
+
+    algorithm = ALGORITHMS[algo_name]
+
+    model = algorithm.load(str(model_path), device="cpu")
+
+    env = ENVS[env_name]()
+
+    try:
+        policy_table, rows = build_policy_table(env, model)
+
+        if stochastic:
+            # Controla também a aleatoriedade da escolha das ações
+            model.set_random_seed(eval_seed)
+
+            def policy(obs: np.ndarray) -> int:
+                action, _ = model.predict(obs, deterministic=False)
+                return int(action.item())
+
+        else:
+            # Consulta as ações determinísticas calculadas previamente.
+            def policy(obs: np.ndarray) -> int:
+                return policy_table[obs.tobytes()]
+
+        returns = play_episodes(
+            env,
+            policy,
+            episodes=episodes,
+            seed=eval_seed,
+        )
+
+        metrics = calculate_metrics(returns)
+
+        save_evaluation_results(
+            env_name=env_name,
+            algo_name=algo_name,
+            seed=seed,
+            episodes=episodes,
+            metrics=metrics,
+            results_dir=results_dir,
+        )
+
+        save_policy_table(
+            env_name=env_name,
+            algo_name=algo_name,
+            seed=seed,
+            rows=rows,
+            results_dir=results_dir,
+        )
+
+        return metrics, rows
+
+    finally:
+        env.close()
+
+
+def save_evaluation_results(
+        env_name: str,
+        algo_name: str,
+        seed: int | None,
+        episodes: int,
+        metrics: dict[str, float],
+        results_dir: Path = Path("results"),
+) -> Path:
+    """Guarda os resultados de uma avaliação num ficheiro CSV.
+
+    Args:
+        env_name (str): Nome do ambiente.
+        algo_name (str): Algoritmo ou estratégia utilizada.
+        seed (int | None): Seed de treino, quando aplicável.
+        episodes (int): Número de episódios avaliados.
+        metrics (dict[str, float]): Métricas da avaliação.
+        results_dir (Path): Diretório dos resultados.
+
+    Returns:
+        Path: Caminho do ficheiro CSV criado.
+    """
+
+    eval_dir = results_dir / "eval"
+    eval_dir.mkdir(parents=True, exist_ok=True)
+
+    if algo_name == "basic":
+        run_name = f"{env_name}_basic"
+    else:
+        run_name = f"{env_name}_{algo_name}_s{seed}"
+
+    file_path = eval_dir / f"{run_name}.csv"
+
+    row = {
+        'env': env_name,
+        'algo': algo_name,
+        'seed': seed,
+        'episodes': episodes,
+        **metrics,
+    }
+
+    with file_path.open('w', newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=row.keys())
+
+        writer.writeheader()
+        writer.writerow(row)
+
+    return file_path
+
+
+def save_policy_table(
+        env_name: str,
+        algo_name: str,
+        seed: int,
+        rows: list[tuple[int, ...]],
+        results_dir: Path = Path("results"),
+) -> Path:
+    """Guarda a tabela de políticas num ficheiro CSV.
+
+    Args:
+        env_name (str): Nome do ambiente.
+        algo_name (str): Algoritmo utilizado no treino.
+        seed (int): Seed utilizada no treino.
+        rows (list[tuple[int, ...]]): Estados e respetivas ações.
+        results_dir (Path): Diretório dos resultados.
+
+    Returns:
+        Path: Caminho do ficheiro CSV criado.
+    """
+
+    policies_dir = results_dir / "policies"
+    policies_dir.mkdir(parents=True, exist_ok=True)
+
+    run_name = f"{env_name}_{algo_name}_s{seed}"
+
+    file_path = policies_dir / f"{run_name}.csv"
+
+    columns = ["player_sum", "dealer_card", "usable_ace"]
+
+    extra_columns = {
+        "double_down": ["can_double"],
+        "card_counting": ["true_count"],
+        "casino": ["can_double", "true_count", "phase", "suspicion"],
+        "casino_hidden": ["can_double", "true_count", "phase"],
+    }
+
+    columns.extend(extra_columns.get(env_name, []))
+
+    # Determina o número de campos do estado, excluindo a ação.
+    n_fields = len(rows[0]) - 1
+
+    columns = columns[:n_fields]
+
+    # Permite exportar ambientes com campos adicionais desconhecidos
+    while len(columns) < n_fields:
+        columns.append(f"field_{len(columns) + 1}")
+
+    columns.append("action")
+
+    with file_path.open('w', newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+
+        writer.writerow(columns)
+        writer.writerows(rows)
+
+        return file_path
