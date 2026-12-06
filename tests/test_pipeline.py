@@ -5,7 +5,7 @@ from stable_baselines3 import PPO
 from blackjack.train import train
 from blackjack.basic_strategy import basic_strategy_action
 from blackjack.envs import ENVS
-from blackjack.evaluate import build_policy_table, play_episodes
+from blackjack.evaluate import build_policy_table, play_episodes, build_basic_policy, calculate_metrics
 
 def test_ppo_multiple_events(tmp_path):
     """Verifica se o PPO treina corretamente com os quatro ambientes."""
@@ -141,6 +141,27 @@ def test_policy_table_equivalence(tmp_path):
         model_returns = play_episodes(env, model_policy, episodes=2000, seed=10000)
 
         assert table_returns == model_returns
+
+    finally:
+        env.close()
+
+
+def test_basic_strategy_evaluation():
+    """Valida o retorno médio da estratégia básica em 50000 mãos."""
+
+    env = ENVS["original"]()
+
+    try:
+        policy = build_basic_policy(env)
+
+        returns = play_episodes(env, policy, episodes=50000, seed=10000)
+
+        metrics = calculate_metrics(returns)
+
+        assert len(returns) == 50000
+
+        # Intervalo de retorno esperado definido no plano.
+        assert -0.10 <= metrics["mean_return"] <= 0.0
 
     finally:
         env.close()
