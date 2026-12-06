@@ -108,8 +108,8 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
    - [ ] O treino de 1000 passos com `--eval-freq 500 --eval-episodes 200` gera o CSV da curva com 2 linhas no DQN e 4 no PPO. O PPO coleta 2048 passos por rodada mesmo pedindo 1000 (medido no SB3 2.9.2), então avalia em 500, 1000, 1500 e 2000.
    - [ ] Avaliar o mesmo modelo duas vezes deixa um arquivo só em `results/eval/`, com uma linha.
    - [ ] A tabela de política do `original` tem 704 linhas (32 × 11 × 2) e só ações 0 e 1.
-   - [ ] Em 2000 mãos com a mesma seed, jogar pela tabela de política e jogar chamando `predict(deterministic=True)` a cada passo dão a mesma lista de resultados.
-   - [ ] PPO com `--n-envs 4` treina 1000 passos e o modelo salvo tem `n_steps == 512`; DQN com `--n-envs 4` termina com erro.
+   - [x] Em 2000 mãos com a mesma seed, jogar pela tabela de política e jogar chamando `predict(deterministic=True)` a cada passo dão a mesma lista de resultados.
+   - [x] PPO com `--n-envs 4` treina 1000 passos e o modelo salvo tem `n_steps == 512`; DQN com `--n-envs 4` termina com erro.
    - [x] Use `tmp_path` do pytest para não sujar `results/`.
 
 **Fora do escopo:** gráficos, notebooks, rodar todas as seeds, ajuste de hiperparâmetros (Tarefa G), política ótima por programação dinâmica (Tarefa H).
