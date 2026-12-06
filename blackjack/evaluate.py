@@ -5,6 +5,7 @@ from fontTools.ttLib.tables import TupleVariation
 from gymnasium.spaces.utils import flatten
 from gymnasium.wrappers import FlattenObservation
 from stable_baselines3.common.base_class import BaseAlgorithm
+from blackjack.basic_strategy import basic_strategy_action
 
 import gymnasium as gym
 import numpy as np
@@ -155,3 +156,32 @@ def build_policy_table(
     ]
 
     return policy_table, rows
+
+
+def build_basic_policy(
+        env: gym.Env,
+) -> Callable[[np.ndarray], int]:
+    """Constrói a política da estratégia básica para o Blackjack original.
+
+    Args:
+        env (gym.Env): Ambiente original de Blackjack.
+
+    Returns:
+        Callable[[np.ndarray], int]: Função que recebe uma observação achatada e devolve a ação correspondente.
+    """
+
+    states, observations = enumerate_observations(env)
+
+    policy_table = {}
+
+    for state, obs in zip(states, observations):
+        player_sum, dealer_card, usable_ace = state
+
+        action = basic_strategy_action(player_sum, dealer_card, usable_ace)
+
+        policy_table[obs.tobytes()] = action
+
+    def policy(obs: np.ndarray) -> int:
+        return policy_table[obs.tobytes()]
+
+    return policy
