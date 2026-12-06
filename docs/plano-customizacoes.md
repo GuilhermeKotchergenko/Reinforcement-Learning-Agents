@@ -6,7 +6,7 @@ Dez tarefas, cada uma para um agente. A **Tarefa 0** (pipeline de treino e avali
 
 | Tarefa | Entrega | Tempo estimado | Depende de |
 | --- | --- | --- | --- |
-| 0. Pipeline | `train.py`, `evaluate.py`, `basic_strategy.py` | ~4h | — |
+| 0. Pipeline | `train.py`, `evaluate.py`, `basic_strategy.py` | ~15h (real) | — |
 | A. Penalidade por carta | `blackjack/hit_penalty.py` | ~1h | — |
 | B. Dealer H17 | `blackjack/dealer_h17.py` | ~2h | — |
 | C. Double down | `blackjack/double_down.py` | ~3–4h | — |
@@ -77,40 +77,40 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 **Objetivo:** treinar PPO ou DQN em qualquer ambiente de `ENVS` e medir o resultado real de jogo, para comparar original vs customizado.
 
 **Entregas**
-1. [ ] `blackjack/train.py`, executável como:
+1. [x] `blackjack/train.py`, executável como:
    ```bash
    .venv/bin/python -m blackjack.train --env original --algo ppo --seed 0 --timesteps 200000
    ```
-   - [ ] `--algo` aceita `ppo` e `dqn`.
-   - [ ] Envolve o ambiente com `Monitor` do SB3 (log em `results/monitor/<env>_<algo>_s<seed>.monitor.csv`).
-   - [ ] Log do TensorBoard em `results/tb/`, com `tb_log_name=<env>_<algo>_s<seed>`. Com o nome padrão (`PPO`, `DQN`), dois treinos em paralelo podem escolher o mesmo número de execução e gravar na mesma pasta.
-   - [ ] Salva o modelo em `results/models/<env>_<algo>_s<seed>.zip`.
-   - [ ] Seed aplicada ao algoritmo (`seed=`) e ao ambiente.
-   - [ ] `torch.set_num_threads(1)` no início (ver Convenções, Velocidade).
-   - [ ] `--n-envs N` (padrão 1), só para PPO: cria `N` ambientes com `make_vec_env` e usa `n_steps = 2048 // N`, para a rodada continuar com 2048 passos. Com `N = 8` o PPO vai de ~1000 para ~1900 passos/s. Fica em 1 em todas as tarefas, menos na Tarefa F (treinos de 5 milhões de passos). Com `--algo dqn` e `N > 1`, terminar com erro.
-   - [ ] **Curva de aprendizado:** a cada `--eval-freq` passos (padrão 10000), joga `--eval-episodes` mãos (padrão 10000) com `deterministic=True` num ambiente separado, pela tabela de política (mesma função do `evaluate.py`), e grava `timesteps, mean_return` (medido pelo `game_reward`) em `results/curves/<env>_<algo>_s<seed>.csv`. O log do `Monitor` não serve para comparar: ele inclui a recompensa modelada (Tarefa A) e as jogadas aleatórias de exploração do DQN.
-2. [ ] `blackjack/evaluate.py`, executável como:
+   - [x] `--algo` aceita `ppo` e `dqn`.
+   - [x] Envolve o ambiente com `Monitor` do SB3 (log em `results/monitor/<env>_<algo>_s<seed>.monitor.csv`).
+   - [x] Log do TensorBoard em `results/tb/`, com `tb_log_name=<env>_<algo>_s<seed>`. Com o nome padrão (`PPO`, `DQN`), dois treinos em paralelo podem escolher o mesmo número de execução e gravar na mesma pasta.
+   - [x] Salva o modelo em `results/models/<env>_<algo>_s<seed>.zip`.
+   - [x] Seed aplicada ao algoritmo (`seed=`) e ao ambiente.
+   - [x] `torch.set_num_threads(1)` no início (ver Convenções, Velocidade).
+   - [x] `--n-envs N` (padrão 1), só para PPO: cria `N` ambientes com `make_vec_env` e usa `n_steps = 2048 // N`, para a rodada continuar com 2048 passos. Com `N = 8` o PPO vai de ~1000 para ~1900 passos/s. Fica em 1 em todas as tarefas, menos na Tarefa F (treinos de 5 milhões de passos). Com `--algo dqn` e `N > 1`, terminar com erro.
+   - [x] **Curva de aprendizado:** a cada `--eval-freq` passos (padrão 10000), joga `--eval-episodes` mãos (padrão 10000) com `deterministic=True` num ambiente separado, pela tabela de política (mesma função do `evaluate.py`), e grava `timesteps, mean_return` (medido pelo `game_reward`) em `results/curves/<env>_<algo>_s<seed>.csv`. O log do `Monitor` não serve para comparar: ele inclui a recompensa modelada (Tarefa A) e as jogadas aleatórias de exploração do DQN.
+2. [x] `blackjack/evaluate.py`, executável como:
    ```bash
    .venv/bin/python -m blackjack.evaluate --env original --algo ppo --seed 0 --episodes 100000
    ```
-   - [ ] Carrega o modelo salvo e joga `--episodes` mãos com `deterministic=True`, numa seed de avaliação diferente da de treino.
-   - [ ] **Joga pela tabela de política**, não chamando `predict` a cada passo: monta a tabela (item "Tabela de política" abaixo) como um dicionário `observação achatada (obs.tobytes()) -> ação` e consulta a cada passo. A função que joga as mãos recebe qualquer função `observação -> ação`, para servir também à curva do `train.py`, ao `--policy basic` e ao `--stochastic`.
-   - [ ] Mede pela **soma** do `info["game_reward"]` de todos os passos do episódio em que a chave aparece (na Tarefa F um episódio tem até 300 mãos, cada uma com seu `game_reward`; nos outros ambientes a soma tem uma parcela só). Se a chave não aparecer em nenhum passo, usa a soma das recompensas do episódio.
-   - [ ] Grava `results/eval/<env>_<algo>_s<seed>.csv`, com uma linha, sobrescrito a cada execução: `env, algo, seed, episodes, mean_return, std_return, win_rate, draw_rate, loss_rate`. É um arquivo por avaliação, como em `curves/` e `policies/`: avaliar de novo não duplica linha, e as tarefas que acrescentam colunas (E) ou tags (G) não estragam um arquivo que já existe. Quem lê junta tudo com `glob`.
-   - [ ] Aceita `--policy basic` no lugar de um modelo, para avaliar a basic strategy (item 3). Nesse caso o arquivo é `results/eval/<env>_basic.csv` e a coluna `algo` vale `basic`.
-   - [ ] `--eval-seed` (padrão 10000), igual para todos os agentes (ver Convenções).
-   - [ ] `--stochastic`: joga amostrando da política em vez de `deterministic=True`. Necessário na Tarefa F, onde a política ótima pode ser aleatória de propósito. Aqui a tabela não serve: chama `predict(deterministic=False)` a cada passo.
-   - [ ] **Tabela de política:** grava em `results/policies/<env>_<algo>_s<seed>.csv` a ação escolhida em **cada estado possível**. Enumerar o produto dos campos `Discrete` do espaço de observação original (antes do `FlattenObservation`), achatar e chamar `predict` uma vez só. Colunas: uma por campo da observação + `action`. É a base dos mapas soma × carta do dealer.
-3. [ ] `blackjack/basic_strategy.py`: função `basic_strategy_action(player_sum, dealer_card, usable_ace) -> int` com a tabela de parar/pedir carta da basic strategy para baralho infinito e dealer que para em 17. Serve de referência no ambiente original (só ações 0 e 1).
-4. [ ] `tests/test_pipeline.py`:
-   - [ ] Treino de 1000 passos com PPO e com DQN no `original` roda sem erro e gera o `.zip`.
-   - [ ] A avaliação da basic strategy em 50000 mãos dá `mean_return` entre -0,10 e 0,00 (valor conhecido: cerca de -0,05).
-   - [ ] O treino de 1000 passos com `--eval-freq 500 --eval-episodes 200` gera o CSV da curva com 2 linhas no DQN e 4 no PPO. O PPO coleta 2048 passos por rodada mesmo pedindo 1000 (medido no SB3 2.9.2), então avalia em 500, 1000, 1500 e 2000.
-   - [ ] Avaliar o mesmo modelo duas vezes deixa um arquivo só em `results/eval/`, com uma linha.
-   - [ ] A tabela de política do `original` tem 704 linhas (32 × 11 × 2) e só ações 0 e 1.
-   - [ ] Em 2000 mãos com a mesma seed, jogar pela tabela de política e jogar chamando `predict(deterministic=True)` a cada passo dão a mesma lista de resultados.
-   - [ ] PPO com `--n-envs 4` treina 1000 passos e o modelo salvo tem `n_steps == 512`; DQN com `--n-envs 4` termina com erro.
-   - [ ] Use `tmp_path` do pytest para não sujar `results/`.
+   - [x] Carrega o modelo salvo e joga `--episodes` mãos com `deterministic=True`, numa seed de avaliação diferente da de treino.
+   - [x] **Joga pela tabela de política**, não chamando `predict` a cada passo: monta a tabela (item "Tabela de política" abaixo) como um dicionário `observação achatada (obs.tobytes()) -> ação` e consulta a cada passo. A função que joga as mãos recebe qualquer função `observação -> ação`, para servir também à curva do `train.py`, ao `--policy basic` e ao `--stochastic`.
+   - [x] Mede pela **soma** do `info["game_reward"]` de todos os passos do episódio em que a chave aparece (na Tarefa F um episódio tem até 300 mãos, cada uma com seu `game_reward`; nos outros ambientes a soma tem uma parcela só). Se a chave não aparecer em nenhum passo, usa a soma das recompensas do episódio.
+   - [x] Grava `results/eval/<env>_<algo>_s<seed>.csv`, com uma linha, sobrescrito a cada execução: `env, algo, seed, episodes, mean_return, std_return, win_rate, draw_rate, loss_rate`. É um arquivo por avaliação, como em `curves/` e `policies/`: avaliar de novo não duplica linha, e as tarefas que acrescentam colunas (E) ou tags (G) não estragam um arquivo que já existe. Quem lê junta tudo com `glob`.
+   - [x] Aceita `--policy basic` no lugar de um modelo, para avaliar a basic strategy (item 3). Nesse caso o arquivo é `results/eval/<env>_basic.csv` e a coluna `algo` vale `basic`.
+   - [x] `--eval-seed` (padrão 10000), igual para todos os agentes (ver Convenções).
+   - [x] `--stochastic`: joga amostrando da política em vez de `deterministic=True`. Necessário na Tarefa F, onde a política ótima pode ser aleatória de propósito. Aqui a tabela não serve: chama `predict(deterministic=False)` a cada passo.
+   - [x] **Tabela de política:** grava em `results/policies/<env>_<algo>_s<seed>.csv` a ação escolhida em **cada estado possível**. Enumerar o produto dos campos `Discrete` do espaço de observação original (antes do `FlattenObservation`), achatar e chamar `predict` uma vez só. Colunas: uma por campo da observação + `action`. É a base dos mapas soma × carta do dealer.
+3. [x] `blackjack/basic_strategy.py`: função `basic_strategy_action(player_sum, dealer_card, usable_ace) -> int` com a tabela de parar/pedir carta da basic strategy para baralho infinito e dealer que para em 17. Serve de referência no ambiente original (só ações 0 e 1).
+4. [x] `tests/test_pipeline.py`:
+   - [x] Treino de 1000 passos com PPO e com DQN no `original` roda sem erro e gera o `.zip`.
+   - [x] A avaliação da basic strategy em 50000 mãos dá `mean_return` entre -0,10 e 0,00 (valor conhecido: cerca de -0,05).
+   - [x] O treino de 1000 passos com `--eval-freq 500 --eval-episodes 200` gera o CSV da curva com 2 linhas no DQN e 4 no PPO. O PPO coleta 2048 passos por rodada mesmo pedindo 1000 (medido no SB3 2.9.2), então avalia em 500, 1000, 1500 e 2000.
+   - [x] Avaliar o mesmo modelo duas vezes deixa um arquivo só em `results/eval/`, com uma linha.
+   - [x] A tabela de política do `original` tem 704 linhas (32 × 11 × 2) e só ações 0 e 1.
+   - [x] Em 2000 mãos com a mesma seed, jogar pela tabela de política e jogar chamando `predict(deterministic=True)` a cada passo dão a mesma lista de resultados.
+   - [x] PPO com `--n-envs 4` treina 1000 passos e o modelo salvo tem `n_steps == 512`; DQN com `--n-envs 4` termina com erro.
+   - [x] Use `tmp_path` do pytest para não sujar `results/`.
 
 **Fora do escopo:** gráficos, notebooks, rodar todas as seeds, ajuste de hiperparâmetros (Tarefa G), política ótima por programação dinâmica (Tarefa H).
 

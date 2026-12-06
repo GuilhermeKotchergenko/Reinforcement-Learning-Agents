@@ -1,0 +1,490 @@
+from collections.abc import Callable
+from itertools import product
+from pathlib import Path
+
+from gymnasium.spaces.utils import flatten
+from gymnasium.wrappers import FlattenObservation
+from stable_baselines3.common.base_class import BaseAlgorithm
+from blackjack.basic_strategy import basic_strategy_action
+from blackjack.envs import ENVS
+
+import gymnasium as gym
+import numpy as np
+import torch
+import csv
+import argparse
+
+
+def play_episodes(
+        env: gym.Env,
+        policy: Callable[[np.ndarray], int],
+        episodes: int,
+        seed: int,
+) -> list[float]:
+    """Simula episódios de avaliação utilizando uma política.
+
+    Args:
+        env (gym.Env): Ambiente utilizado na avaliação.
+        policy (Callable): Função que recebe uma observação e devolve a ação a realizar.
+        episodes (int): Número de episódios a simular.
+        seed (int): Seed utilizada na avaliação.
+
+    Returns:
+        list[float]: Retorno real de cada episódio.
+    """
+
+    returns=[]
+
+    for episode in range(episodes):
+        # Inicializa a sequência aleatória apenas no primeiro episódio
+        obs, _ = env.reset(
+            seed=seed if episode == 0 else None
+        )
+
+        terminated = False
+        truncated = False
+
+        total_reward = 0.0
+        game_reward = 0.0
+        has_game_reward = False
+
+        while not terminated and not truncated:
+            action = policy(obs)
+
+            obs, reward, terminated, truncated, info = env.step(action)
+
+            total_reward += reward
+
+            # Acumula o resultado real do jogo, sem as eventuais penalizações introduzidas no treino.
+            if "game_reward" in info:
+                game_reward += info["game_reward"]
+                has_game_reward = True
+
+        # No ambiente original, a recompensa corresponde diretamente ao resultado real do jogo.
+        if has_game_reward:
+            returns.append(game_reward)
+        else:
+            returns.append(total_reward)
+
+    return returns
+
+
+def calculate_metrics(
+        returns: list[float],
+) -> dict[str, float]:
+    """Calcula as métricas de desempenho de uma avaliação.
+
+    Args:
+        returns (list[float]): Retorno real de cada episódio
+
+    Returns:
+        dict[str, float]: Dicionário com o retorno médio, desvio-padrão e taxas de vitórias, empates e derrotas.
+
+    Raises:
+        ValueError: Se a lista de retornos estiver vazia.
+    """
+
+    if not returns:
+        raise ValueError("The return list cannot be empty.")
+
+    rewards = np.array(returns, dtype=float)
+
+    return {
+        "mean_return": float(np.mean(rewards)),
+        "std_return": float(np.std(rewards)),
+        "win_rate": float(np.mean(rewards > 0)),
+        "draw_rate": float(np.mean(rewards == 0)),
+        "loss_rate": float(np.mean(rewards < 0)),
+    }
+
+
+def enumerate_observations(
+        env: gym.Env,
+) -> tuple[list[tuple[int, ...]], np.ndarray]:
+    """Enumera e transforma todas as observações do ambiente.
+
+    Args:
+        env (gym.Env): Ambiente com FlattenObservation.
+
+    Returns:
+        tuple: Lista de estados originais e array com as respetivas observações achatadas.
+    """
+
+    if not isinstance(env, FlattenObservation):
+        raise ValueError("Expected a FlattenObservation wrapper")
+
+    original_space =env.env.observation_space
+
+    ranges = [
+        range(int(space.start), int(space.start + space.n)) for space in original_space
+    ]
+
+    states = list(product(*ranges))
+
+    # Transforma os estados no formato utilizado pelos modelos do SB3.
+    observations = np.stack([
+        flatten(original_space, state) for state in states
+    ])
+
+    return states, observations
+
+
+def build_policy_table(
+        env: gym.Env,
+        model: BaseAlgorithm,
+) -> tuple[dict[bytes, int], list[tuple[int, ...]]]:
+    """Constrói a tabela de políticas determinística do modelo.
+
+    Args:
+        env (gym.Env): Ambiente utilizado na avaliação.
+        model (BaseAlgorithm): Modelo responsável por escolher as ações.
+
+    Returns:
+        tuple: Dicionário que associa observações a ações e lista de estados com as respetivas ações.
+    """
+
+    states, observations = enumerate_observations(env)
+
+    actions, _ = model.predict(observations, deterministic=True)
+
+    # Associa cada observação à ação determinística do modelo
+    policy_table = {
+        obs.tobytes(): int(action) for obs, action in zip(observations, actions)
+    }
+
+    # Mantém os estados originais para exportação em CSV
+
+    rows = [
+        (*state, int(action)) for state, action in zip(states, actions)
+    ]
+
+    return policy_table, rows
+
+
+def build_basic_policy(
+        env: gym.Env,
+) -> Callable[[np.ndarray], int]:
+    """Constrói a política da estratégia básica para o Blackjack original.
+
+    Args:
+        env (gym.Env): Ambiente original de Blackjack.
+
+    Returns:
+        Callable[[np.ndarray], int]: Função que recebe uma observação achatada e devolve a ação correspondente.
+    """
+
+    states, observations = enumerate_observations(env)
+
+    policy_table = {}
+
+    for state, obs in zip(states, observations):
+        player_sum, dealer_card, usable_ace = state
+
+        action = basic_strategy_action(player_sum, dealer_card, usable_ace)
+
+        policy_table[obs.tobytes()] = action
+
+    def policy(obs: np.ndarray) -> int:
+        return policy_table[obs.tobytes()]
+
+    return policy
+
+
+def evaluate_model(
+        env_name: str,
+        algo_name: str,
+        seed: int,
+        episodes: int,
+        results_dir: Path = Path("results"),
+        eval_seed: int = 10000,
+        stochastic: bool = False,
+) -> tuple[dict[str, float], list[tuple[int, ...]]]:
+    """Avalia um modelo previamente treinado.
+
+    Args:
+        env_name (str): Nome do ambiente de Blackjack.
+        algo_name (str): Algoritmo utilizado no treino.
+        seed (int): Seed utilizada no treino do modelo.
+        episodes (int): Número de episódios de avaliação.
+        results_dir (Path): Diretório dos resultados.
+        eval_seed (int): Seed utilizada durante a avaliação.
+        stochastic (bool): Indica se a avaliação utiliza uma política estocástica em vez de determinística.
+
+    Returns:
+        tuple: Métricas de avaliação e linhas da tabela de políticas.
+    """
+
+    from blackjack.train import ALGORITHMS
+
+    torch.set_num_threads(1)
+
+    run_name = f"{env_name}_{algo_name}_s{seed}"
+
+    model_path = results_dir / "models" / f"{run_name}.zip"
+
+    if not model_path.exists():
+        raise FileNotFoundError(f"Model not found: {model_path}")
+
+    algorithm = ALGORITHMS[algo_name]
+
+    model = algorithm.load(str(model_path), device="cpu")
+
+    env = ENVS[env_name]()
+
+    try:
+        policy_table, rows = build_policy_table(env, model)
+
+        if stochastic:
+            # Controla também a aleatoriedade da escolha das ações
+            model.set_random_seed(eval_seed)
+
+            def policy(obs: np.ndarray) -> int:
+                action, _ = model.predict(obs, deterministic=False)
+                return int(action.item())
+
+        else:
+            # Consulta as ações determinísticas calculadas previamente.
+            def policy(obs: np.ndarray) -> int:
+                return policy_table[obs.tobytes()]
+
+        returns = play_episodes(
+            env,
+            policy,
+            episodes=episodes,
+            seed=eval_seed,
+        )
+
+        metrics = calculate_metrics(returns)
+
+        save_evaluation_results(
+            env_name=env_name,
+            algo_name=algo_name,
+            seed=seed,
+            episodes=episodes,
+            metrics=metrics,
+            results_dir=results_dir,
+        )
+
+        save_policy_table(
+            env_name=env_name,
+            algo_name=algo_name,
+            seed=seed,
+            rows=rows,
+            results_dir=results_dir,
+        )
+
+        return metrics, rows
+
+    finally:
+        env.close()
+
+
+def evaluate_basic(
+        env_name: str,
+        episodes: int,
+        results_dir: Path = Path("results"),
+        eval_seed: int = 10000,
+) -> dict[str, float]:
+    """Avalia a estratégia básica do Blackjack original.
+
+    Args:
+        env_name (str): Nome do ambiente.
+        episodes (int): Número de episódios de avaliação.
+        results_dir (Path): Diretório dos resultados.
+        eval_seed (int): Seed utilizada na avaliação.
+
+    Returns:
+        dict[str, float]: Métricas da avaliação.
+    """
+    if env_name != "original":
+        raise ValueError("Basic strategy is only supported for the original environment.")
+
+    torch.set_num_threads(1)
+
+    env = ENVS[env_name]()
+
+    try:
+        policy = build_basic_policy(env)
+
+        returns = play_episodes(
+            env,
+            policy,
+            episodes=episodes,
+            seed=eval_seed,
+        )
+
+        metrics = calculate_metrics(returns)
+
+        save_evaluation_results(
+            env_name=env_name,
+            algo_name="basic",
+            seed=None,
+            episodes=episodes,
+            metrics=metrics,
+            results_dir=results_dir,
+        )
+
+        return metrics
+
+    finally:
+        env.close()
+
+
+def save_evaluation_results(
+        env_name: str,
+        algo_name: str,
+        seed: int | None,
+        episodes: int,
+        metrics: dict[str, float],
+        results_dir: Path = Path("results"),
+) -> Path:
+    """Guarda os resultados de uma avaliação num ficheiro CSV.
+
+    Args:
+        env_name (str): Nome do ambiente.
+        algo_name (str): Algoritmo ou estratégia utilizada.
+        seed (int | None): Seed de treino, quando aplicável.
+        episodes (int): Número de episódios avaliados.
+        metrics (dict[str, float]): Métricas da avaliação.
+        results_dir (Path): Diretório dos resultados.
+
+    Returns:
+        Path: Caminho do ficheiro CSV criado.
+    """
+
+    eval_dir = results_dir / "eval"
+    eval_dir.mkdir(parents=True, exist_ok=True)
+
+    if algo_name == "basic":
+        run_name = f"{env_name}_basic"
+    else:
+        run_name = f"{env_name}_{algo_name}_s{seed}"
+
+    file_path = eval_dir / f"{run_name}.csv"
+
+    row = {
+        'env': env_name,
+        'algo': algo_name,
+        'seed': seed,
+        'episodes': episodes,
+        **metrics,
+    }
+
+    with file_path.open('w', newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=row.keys())
+
+        writer.writeheader()
+        writer.writerow(row)
+
+    return file_path
+
+
+def save_policy_table(
+        env_name: str,
+        algo_name: str,
+        seed: int,
+        rows: list[tuple[int, ...]],
+        results_dir: Path = Path("results"),
+) -> Path:
+    """Guarda a tabela de políticas num ficheiro CSV.
+
+    Args:
+        env_name (str): Nome do ambiente.
+        algo_name (str): Algoritmo utilizado no treino.
+        seed (int): Seed utilizada no treino.
+        rows (list[tuple[int, ...]]): Estados e respetivas ações.
+        results_dir (Path): Diretório dos resultados.
+
+    Returns:
+        Path: Caminho do ficheiro CSV criado.
+    """
+
+    policies_dir = results_dir / "policies"
+    policies_dir.mkdir(parents=True, exist_ok=True)
+
+    run_name = f"{env_name}_{algo_name}_s{seed}"
+
+    file_path = policies_dir / f"{run_name}.csv"
+
+    columns = ["player_sum", "dealer_card", "usable_ace"]
+
+    extra_columns = {
+        "double_down": ["can_double"],
+        "card_counting": ["true_count"],
+        "casino": ["can_double", "true_count", "phase", "suspicion"],
+        "casino_hidden": ["can_double", "true_count", "phase"],
+    }
+
+    columns.extend(extra_columns.get(env_name, []))
+
+    # Determina o número de campos do estado, excluindo a ação.
+    n_fields = len(rows[0]) - 1
+
+    columns = columns[:n_fields]
+
+    # Permite exportar ambientes com campos adicionais desconhecidos
+    while len(columns) < n_fields:
+        columns.append(f"field_{len(columns) + 1}")
+
+    columns.append("action")
+
+    with file_path.open('w', newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+
+        writer.writerow(columns)
+        writer.writerows(rows)
+
+        return file_path
+
+
+def main() -> None:
+    """Processa os argumentos e executa a avaliação."""
+
+    parser = argparse.ArgumentParser(description="Evaluate a Blackjack policy.")
+
+    parser.add_argument("--env", choices=ENVS.keys(), required=True)
+
+    group = parser.add_mutually_exclusive_group(required=True)
+
+    group.add_argument("--algo", choices=["ppo","dqn"])
+    group.add_argument("--policy", choices=["basic"])
+
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--episodes", type=int, default=100000)
+    parser.add_argument("--eval-seed", type=int, default=10000)
+    parser.add_argument("--stochastic", action="store_true")
+
+    args = parser.parse_args()
+
+    if args.episodes <= 0:
+        parser.error("--episodes must be greater than 0")
+
+    if args.policy == "basic":
+        if args.env != "original":
+            parser.error("Basic strategy requires the original environment.")
+
+        if args.stochastic:
+            parser.error("Basic strategy does not support --stochastic.")
+
+        metrics = evaluate_basic(
+            env_name=args.env,
+            episodes=args.episodes,
+            eval_seed=args.eval_seed,
+        )
+
+    else:
+        metrics, _ = evaluate_model(
+            env_name=args.env,
+            algo_name=args.algo,
+            seed=args.seed,
+            episodes=args.episodes,
+            eval_seed=args.eval_seed,
+            stochastic=args.stochastic,
+        )
+
+    print(metrics)
+
+
+
+if __name__ == "__main__":
+    main()
