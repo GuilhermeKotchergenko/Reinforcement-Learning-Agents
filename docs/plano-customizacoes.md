@@ -89,18 +89,18 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
    - [x] `torch.set_num_threads(1)` no início (ver Convenções, Velocidade).
    - [x] `--n-envs N` (padrão 1), só para PPO: cria `N` ambientes com `make_vec_env` e usa `n_steps = 2048 // N`, para a rodada continuar com 2048 passos. Com `N = 8` o PPO vai de ~1000 para ~1900 passos/s. Fica em 1 em todas as tarefas, menos na Tarefa F (treinos de 5 milhões de passos). Com `--algo dqn` e `N > 1`, terminar com erro.
    - [ ] **Curva de aprendizado:** a cada `--eval-freq` passos (padrão 10000), joga `--eval-episodes` mãos (padrão 10000) com `deterministic=True` num ambiente separado, pela tabela de política (mesma função do `evaluate.py`), e grava `timesteps, mean_return` (medido pelo `game_reward`) em `results/curves/<env>_<algo>_s<seed>.csv`. O log do `Monitor` não serve para comparar: ele inclui a recompensa modelada (Tarefa A) e as jogadas aleatórias de exploração do DQN.
-2. [ ] `blackjack/evaluate.py`, executável como:
+2. [x] `blackjack/evaluate.py`, executável como:
    ```bash
    .venv/bin/python -m blackjack.evaluate --env original --algo ppo --seed 0 --episodes 100000
    ```
-   - [ ] Carrega o modelo salvo e joga `--episodes` mãos com `deterministic=True`, numa seed de avaliação diferente da de treino.
+   - [x] Carrega o modelo salvo e joga `--episodes` mãos com `deterministic=True`, numa seed de avaliação diferente da de treino.
    - [x] **Joga pela tabela de política**, não chamando `predict` a cada passo: monta a tabela (item "Tabela de política" abaixo) como um dicionário `observação achatada (obs.tobytes()) -> ação` e consulta a cada passo. A função que joga as mãos recebe qualquer função `observação -> ação`, para servir também à curva do `train.py`, ao `--policy basic` e ao `--stochastic`.
    - [x] Mede pela **soma** do `info["game_reward"]` de todos os passos do episódio em que a chave aparece (na Tarefa F um episódio tem até 300 mãos, cada uma com seu `game_reward`; nos outros ambientes a soma tem uma parcela só). Se a chave não aparecer em nenhum passo, usa a soma das recompensas do episódio.
-   - [ ] Grava `results/eval/<env>_<algo>_s<seed>.csv`, com uma linha, sobrescrito a cada execução: `env, algo, seed, episodes, mean_return, std_return, win_rate, draw_rate, loss_rate`. É um arquivo por avaliação, como em `curves/` e `policies/`: avaliar de novo não duplica linha, e as tarefas que acrescentam colunas (E) ou tags (G) não estragam um arquivo que já existe. Quem lê junta tudo com `glob`.
-   - [ ] Aceita `--policy basic` no lugar de um modelo, para avaliar a basic strategy (item 3). Nesse caso o arquivo é `results/eval/<env>_basic.csv` e a coluna `algo` vale `basic`.
-   - [ ] `--eval-seed` (padrão 10000), igual para todos os agentes (ver Convenções).
-   - [ ] `--stochastic`: joga amostrando da política em vez de `deterministic=True`. Necessário na Tarefa F, onde a política ótima pode ser aleatória de propósito. Aqui a tabela não serve: chama `predict(deterministic=False)` a cada passo.
-   - [ ] **Tabela de política:** grava em `results/policies/<env>_<algo>_s<seed>.csv` a ação escolhida em **cada estado possível**. Enumerar o produto dos campos `Discrete` do espaço de observação original (antes do `FlattenObservation`), achatar e chamar `predict` uma vez só. Colunas: uma por campo da observação + `action`. É a base dos mapas soma × carta do dealer.
+   - [x] Grava `results/eval/<env>_<algo>_s<seed>.csv`, com uma linha, sobrescrito a cada execução: `env, algo, seed, episodes, mean_return, std_return, win_rate, draw_rate, loss_rate`. É um arquivo por avaliação, como em `curves/` e `policies/`: avaliar de novo não duplica linha, e as tarefas que acrescentam colunas (E) ou tags (G) não estragam um arquivo que já existe. Quem lê junta tudo com `glob`.
+   - [x] Aceita `--policy basic` no lugar de um modelo, para avaliar a basic strategy (item 3). Nesse caso o arquivo é `results/eval/<env>_basic.csv` e a coluna `algo` vale `basic`.
+   - [x] `--eval-seed` (padrão 10000), igual para todos os agentes (ver Convenções).
+   - [x] `--stochastic`: joga amostrando da política em vez de `deterministic=True`. Necessário na Tarefa F, onde a política ótima pode ser aleatória de propósito. Aqui a tabela não serve: chama `predict(deterministic=False)` a cada passo.
+   - [x] **Tabela de política:** grava em `results/policies/<env>_<algo>_s<seed>.csv` a ação escolhida em **cada estado possível**. Enumerar o produto dos campos `Discrete` do espaço de observação original (antes do `FlattenObservation`), achatar e chamar `predict` uma vez só. Colunas: uma por campo da observação + `action`. É a base dos mapas soma × carta do dealer.
 3. [x] `blackjack/basic_strategy.py`: função `basic_strategy_action(player_sum, dealer_card, usable_ace) -> int` com a tabela de parar/pedir carta da basic strategy para baralho infinito e dealer que para em 17. Serve de referência no ambiente original (só ações 0 e 1).
 4. [ ] `tests/test_pipeline.py`:
    - [x] Treino de 1000 passos com PPO e com DQN no `original` roda sem erro e gera o `.zip`.
