@@ -167,22 +167,22 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 **Hipótese:** com a opção de dobrar a aposta, o agente aprende a dobrar com 10 ou 11 contra cartas fracas do dealer (como a basic strategy) e o retorno médio melhora em relação ao original.
 
 **Regras**
-- [ ] Ações: `0` = parar, `1` = pedir carta, `2` = dobrar.
-- [ ] Dobrar só é permitido na primeira decisão da mão (com 2 cartas). Recebe exatamente 1 carta, o dealer joga, e a recompensa é multiplicada por 2 (estourar ao dobrar = -2).
-- [ ] Dobrar depois da primeira decisão é tratado como pedir carta (ação 1). O SB3 sem `sb3-contrib` não tem máscara de ações, então a ação inválida não pode quebrar o episódio.
-- [ ] A observação ganha um campo `can_double` (`Discrete(2)`), para o agente saber se dobrar vale naquele momento. Fica: `(soma do jogador, carta do dealer, ás usável, can_double)`.
+- [x] Ações: `0` = parar, `1` = pedir carta, `2` = dobrar.
+- [x] Dobrar só é permitido na primeira decisão da mão (com 2 cartas). Recebe exatamente 1 carta, o dealer joga, e a recompensa é multiplicada por 2 (estourar ao dobrar = -2).
+- [x] Dobrar depois da primeira decisão é tratado como pedir carta (ação 1). O SB3 sem `sb3-contrib` não tem máscara de ações, então a ação inválida não pode quebrar o episódio.
+- [x] A observação ganha um campo `can_double` (`Discrete(2)`), para o agente saber se dobrar vale naquele momento. Fica: `(soma do jogador, carta do dealer, ás usável, can_double)`.
 
 **Entregas**
-1. [ ] `blackjack/double_down.py` com:
-   - [ ] Uma subclasse de `BlackjackEnv` com `action_space = Discrete(3)` e o `observation_space` ampliado.
-   - [ ] `info["game_reward"]` no passo final (igual à recompensa, já que o ×2 é dinheiro de verdade).
-   - [ ] `make_double_down_env(**kwargs)`, com `FlattenObservation` (vetor de 47 posições).
-2. [ ] Registro: `"double_down": make_double_down_env` em `ENVS`.
-3. [ ] `tests/test_double_down.py`:
-   - [ ] Dobrar na primeira decisão termina o episódio com recompensa em {-2, 0, 2}.
-   - [ ] `can_double` é 1 no `reset` e 0 depois de pedir carta.
-   - [ ] Ação 2 depois de pedir carta se comporta como ação 1.
-   - [ ] Episódios só com ações 0 e 1 dão o mesmo resultado do original com a mesma seed.
+1. [x] `blackjack/double_down.py` com:
+   - [x] Uma subclasse de `BlackjackEnv` com `action_space = Discrete(3)` e o `observation_space` ampliado.
+   - [x] `info["game_reward"]` no passo final (igual à recompensa, já que o ×2 é dinheiro de verdade).
+   - [x] `make_double_down_env(**kwargs)`, com `FlattenObservation` (vetor de 47 posições).
+2. [x] Registro: `"double_down": make_double_down_env` em `ENVS`.
+3. [x] `tests/test_double_down.py`:
+   - [x] Dobrar na primeira decisão termina o episódio com recompensa em {-2, 0, 2}.
+   - [x] `can_double` é 1 no `reset` e 0 depois de pedir carta.
+   - [x] Ação 2 depois de pedir carta se comporta como ação 1.
+   - [x] Episódios só com ações 0 e 1 dão o mesmo resultado do original com a mesma seed.
 
 **Aviso para a Tarefa 0:** a basic strategy da Tarefa 0 não usa dobrar. Para comparar com este ambiente, a referência justa é a política ótima com double down, que sai da Tarefa H (`--policy optimal`).
 
