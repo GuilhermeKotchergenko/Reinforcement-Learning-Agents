@@ -1,11 +1,12 @@
 import pytest
+import csv
 from stable_baselines3 import PPO
 
 
 from blackjack.train import train
 from blackjack.basic_strategy import basic_strategy_action
 from blackjack.envs import ENVS
-from blackjack.evaluate import build_policy_table, play_episodes, build_basic_policy, calculate_metrics
+from blackjack.evaluate import build_policy_table, play_episodes, build_basic_policy, calculate_metrics, evaluate_model, save_policy_table
 
 def test_ppo_multiple_events(tmp_path):
     """Verifica se o PPO treina corretamente com os quatro ambientes."""
@@ -107,6 +108,23 @@ def test_policy_table(tmp_path):
 
         assert set(policy_table.values()).issubset({0,1})
 
+        file_path = save_policy_table(
+            env_name="original",
+            algo_name="ppo",
+            seed=0,
+            rows=rows,
+            results_dir=tmp_path,
+        )
+
+        assert file_path.exists()
+
+        with file_path.open("r", encoding="utf-8") as file:
+            csv_rows = list(csv.DictReader(file))
+
+        assert len(csv_rows) == 704
+
+        assert {int(row["action"]) for row in csv_rows}.issubset({0,1})
+
     finally:
         env.close()
 
@@ -165,3 +183,84 @@ def test_basic_strategy_evaluation():
 
     finally:
         env.close()
+
+
+
+@pytest.mark.parametrize(
+    "algo_name, expected_timesteps",
+    [
+        ("ppo", [500, 1000, 1500, 2000]),
+        ("dqn", [500, 1000]),
+     ],
+)
+def test_learning_curve(tmp_path, algo_name, expected_timesteps):
+    """Verifica a persistência do modelo e a curva de aprendizagem."""
+
+    model_path = train(
+        env_name="original",
+        algo_name=algo_name,
+        seed=0,
+        timesteps=1000,
+        results_dir=tmp_path,
+        eval_freq=500,
+        eval_episodes=200,
+    )
+
+    assert model_path.exists()
+    assert model_path.suffix == ".zip"
+
+    curve_path = (tmp_path / "curves" / f"original_{algo_name}_s0.csv")
+
+    assert curve_path.exists()
+
+    with curve_path.open("r", encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+
+    assert len(rows) == len(expected_timesteps)
+
+    assert [int(row["timesteps"]) for row in rows] == expected_timesteps
+
+    for row in rows:
+        assert -1.0 <= float(row["mean_return"]) <= 1.0
+
+
+
+def test_evaluation_overwrite(tmp_path):
+    """Verifica se uma nova avaliação substitui a anterior."""
+
+    train(
+        env_name="original",
+        algo_name="ppo",
+        seed=0,
+        timesteps=1000,
+        results_dir=tmp_path,
+    )
+
+    evaluate_model(
+        env_name="original",
+        algo_name="ppo",
+        seed=0,
+        episodes=200,
+        results_dir=tmp_path,
+    )
+
+    evaluate_model(
+        env_name="original",
+        algo_name="ppo",
+        seed=0,
+        episodes=300,
+        results_dir=tmp_path,
+    )
+
+    eval_dir = tmp_path / "eval"
+
+    files = list(eval_dir.glob("*.csv"))
+
+    assert len(files) == 1
+    assert files[0].name == "original_ppo_s0.csv"
+
+    with files[0].open("r", encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+
+    assert len(rows) == 1
+    assert int(rows[0]["episodes"]) == 300
