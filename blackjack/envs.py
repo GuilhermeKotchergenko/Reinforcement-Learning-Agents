@@ -1,6 +1,8 @@
 import gymnasium as gym
 from gymnasium.wrappers import FlattenObservation
 
+from blackjack.double_down import make_double_down_env
+
 
 def make_env(**kwargs) -> gym.Env:
     """Blackjack-v1 original, pronto para o SB3.
@@ -16,4 +18,5 @@ def make_env(**kwargs) -> gym.Env:
 # Uma entrada por linha, para que o merge entre tarefas seja só "ficar com as duas linhas".
 ENVS = {
     "original": make_env,
+    "double_down": make_double_down_env,
 }
