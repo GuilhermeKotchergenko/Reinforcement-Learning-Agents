@@ -30,11 +30,39 @@ def test_dealer_stands_on_hard_17():
     assert info["game_reward"] == 1.0  # 19 contra 17
 
 
+class FixedCards:
+    """Gerador falso: toda carta sorteada tem o mesmo valor."""
+
+    def __init__(self, card):
+        self.card = card
+
+    def choice(self, deck):
+        return self.card
+
+
+def test_same_rules_as_original():
+    # O original é gym.make("Blackjack-v1"), com sab=True; a classe crua usa sab=False.
+    h17, orig = make_dealer_h17_env().unwrapped, ENVS["original"]().unwrapped
+    assert (h17.sab, h17.natural) == (orig.sab, orig.natural)
+    assert BlackjackEnv().sab != orig.sab  # por isso a comparação é com ENVS, não com a classe
+
+
+def test_natural_beats_dealer_multi_card_21_like_original():
+    # Natural do jogador contra 21 de três cartas do dealer: com sab=True, o jogador ganha.
+    for env in (make_dealer_h17_env().unwrapped, ENVS["original"]().unwrapped):
+        env.reset(seed=0)
+        env.player, env.dealer = [1, 10], [10, 6]
+        env._np_random = FixedCards(5)  # o dealer tira 5 e chega a 21
+        _, reward, terminated, _, _ = env.step(STAND)
+        assert terminated and reward == 1.0
+        assert env.dealer == [10, 6, 5]
+
+
 def test_same_result_as_original_without_soft_17():
-    # Mesma seed, mão em que o dealer nunca chega a 17 soft: resultado idêntico.
+    # Mesma seed, mão em que o dealer nunca chega a 17 soft: resultado idêntico ao original.
     compared = 0
-    for seed in range(300):
-        h17, orig = DealerH17Env(), BlackjackEnv()
+    for seed in range(1000):
+        h17, orig = make_dealer_h17_env().unwrapped, ENVS["original"]().unwrapped
         h17.reset(seed=seed)
         orig.reset(seed=seed)
         a, b = h17.step(STAND), orig.step(STAND)
@@ -45,4 +73,4 @@ def test_same_result_as_original_without_soft_17():
         if not soft_17:
             assert a[1] == b[1] and h17.dealer == orig.dealer
             compared += 1
-    assert compared > 100
+    assert compared > 500
