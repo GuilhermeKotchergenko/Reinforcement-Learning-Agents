@@ -164,14 +164,33 @@ def build_policy_table(
 def build_basic_policy(
         env: gym.Env,
 ) -> Callable[[np.ndarray], int]:
-    """Constrói a política da estratégia básica para o Blackjack original.
+    """Constrói a política da estratégia básica.
+
+    Serve para qualquer ambiente com a observação original (soma, carta do dealer, ás usável)
+    e só as ações parar e pedir carta (ex.: original, hit_penalty, dealer_h17).
 
     Args:
-        env (gym.Env): Ambiente original de Blackjack.
+        env (gym.Env): Ambiente de Blackjack com FlattenObservation.
 
     Returns:
         Callable[[np.ndarray], int]: Função que recebe uma observação achatada e devolve a ação correspondente.
+
+    Raises:
+        ValueError: Se a observação ou as ações do ambiente forem diferentes das do original.
     """
+
+    if not isinstance(env, FlattenObservation):
+        raise ValueError("Expected a FlattenObservation wrapper")
+
+    n_fields = len(env.env.observation_space)
+    n_actions = getattr(env.action_space, "n", None)
+
+    # A estratégia básica só decide entre parar e pedir carta, com a observação de 3 campos.
+    if n_fields != 3 or n_actions != 2:
+        raise ValueError(
+            "Basic strategy requires the original observation (3 fields) and actions 0/1; "
+            f"this environment has {n_fields} observation fields and {n_actions} actions."
+        )
 
     states, observations = enumerate_observations(env)
 
@@ -263,6 +282,7 @@ def evaluate_model(
             episodes=episodes,
             metrics=metrics,
             results_dir=results_dir,
+            eval_seed=eval_seed,
         )
 
         save_policy_table(
@@ -285,7 +305,7 @@ def evaluate_basic(
         results_dir: Path = Path("results"),
         eval_seed: int = 10000,
 ) -> dict[str, float]:
-    """Avalia a estratégia básica do Blackjack original.
+    """Avalia a estratégia básica num ambiente com a observação e as ações do original.
 
     Args:
         env_name (str): Nome do ambiente.
@@ -295,9 +315,10 @@ def evaluate_basic(
 
     Returns:
         dict[str, float]: Métricas da avaliação.
+
+    Raises:
+        ValueError: Se o ambiente tiver outra observação ou outras ações (ex.: double_down).
     """
-    if env_name != "original":
-        raise ValueError("Basic strategy is only supported for the original environment.")
 
     torch.set_num_threads(1)
 
@@ -322,6 +343,7 @@ def evaluate_basic(
             episodes=episodes,
             metrics=metrics,
             results_dir=results_dir,
+            eval_seed=eval_seed,
         )
 
         return metrics
@@ -337,6 +359,7 @@ def save_evaluation_results(
         episodes: int,
         metrics: dict[str, float],
         results_dir: Path = Path("results"),
+        eval_seed: int = 10000,
 ) -> Path:
     """Guarda os resultados de uma avaliação num ficheiro CSV.
 
@@ -347,6 +370,7 @@ def save_evaluation_results(
         episodes (int): Número de episódios avaliados.
         metrics (dict[str, float]): Métricas da avaliação.
         results_dir (Path): Diretório dos resultados.
+        eval_seed (int): Seed de avaliação, guardada para se saber que mãos foram jogadas.
 
     Returns:
         Path: Caminho do ficheiro CSV criado.
@@ -367,6 +391,7 @@ def save_evaluation_results(
         'algo': algo_name,
         'seed': seed,
         'episodes': episodes,
+        'eval_seed': eval_seed,
         **metrics,
     }
 
@@ -460,17 +485,17 @@ def main() -> None:
         parser.error("--episodes must be greater than 0")
 
     if args.policy == "basic":
-        if args.env != "original":
-            parser.error("Basic strategy requires the original environment.")
-
         if args.stochastic:
             parser.error("Basic strategy does not support --stochastic.")
 
-        metrics = evaluate_basic(
-            env_name=args.env,
-            episodes=args.episodes,
-            eval_seed=args.eval_seed,
-        )
+        try:
+            metrics = evaluate_basic(
+                env_name=args.env,
+                episodes=args.episodes,
+                eval_seed=args.eval_seed,
+            )
+        except ValueError as error:
+            parser.error(str(error))
 
     else:
         metrics, _ = evaluate_model(
