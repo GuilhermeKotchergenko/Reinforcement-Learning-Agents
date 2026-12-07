@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+
 import gymnasium as gym
 from gymnasium import spaces
 from gymnasium.envs.toy_text.blackjack import (
@@ -36,22 +38,37 @@ class DoubleDownEnv(BlackjackEnv):
             )
         )
         self.can_double = True
-        self._in_base_reset = False
+        self._base_obs_only = False
+
+    @contextmanager
+    def _three_field_obs(self):
+        """Faz _get_obs devolver os 3 campos originais enquanto o código da classe base roda.
+
+        O reset e o render do BlackjackEnv desempacotam a observação em 3 campos.
+        Guarda o valor anterior porque o render é chamado de dentro do reset.
+        """
+        previous = self._base_obs_only
+        self._base_obs_only = True
+        try:
+            yield
+        finally:
+            self._base_obs_only = previous
 
     def _get_obs(self):
         base_obs = super()._get_obs()
-        if self._in_base_reset:
-            return base_obs  # o reset original desempacota só 3 campos
+        if self._base_obs_only:
+            return base_obs
         return (*base_obs, int(self.can_double))
 
     def reset(self, seed: int | None = None, options: dict | None = None):
         self.can_double = True
-        self._in_base_reset = True
-        try:
+        with self._three_field_obs():
             super().reset(seed=seed, options=options)
-        finally:
-            self._in_base_reset = False
         return self._get_obs(), {}
+
+    def render(self):
+        with self._three_field_obs():
+            return super().render()
 
     def _play_dealer_and_score(self) -> float:
         """Dealer joga até 17 e devolve a recompensa simples (regras do original)."""
