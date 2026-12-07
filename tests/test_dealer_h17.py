@@ -1,3 +1,5 @@
+import warnings
+
 from blackjack.dealer_h17 import DealerH17Env, make_dealer_h17_env
 from blackjack.envs import ENVS
 from gymnasium.envs.toy_text.blackjack import BlackjackEnv
@@ -74,3 +76,29 @@ def test_same_result_as_original_without_soft_17():
             assert a[1] == b[1] and h17.dealer == orig.dealer
             compared += 1
     assert compared > 500
+
+
+def test_render_without_mode_warns_and_monitor_has_env_id(tmp_path):
+    from stable_baselines3.common.monitor import Monitor
+
+    env = DealerH17Env()
+    env.reset(seed=0)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        assert env.render() is None  # o original só avisa; sem spec, quebrava num assert
+    assert any("render" in str(w.message) for w in caught)
+
+    monitor = Monitor(make_dealer_h17_env(), filename=str(tmp_path / "run"))
+    monitor.close()
+    assert '"env_id": "BlackjackDealerH17-v0"' in (tmp_path / "run.monitor.csv").read_text()
+
+
+def test_render_rgb_array(monkeypatch):
+    # Com pygame instalado (gymnasium[toy-text]); sem ele, o teste é pulado.
+    import pytest
+    pytest.importorskip("pygame")
+    # Sem ecrã (ex.: via SSH), o pygame derruba o processo inteiro; o driver "dummy" evita isso.
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    env = DealerH17Env(render_mode="rgb_array")
+    env.reset(seed=0)
+    assert env.render().shape == (376, 384, 3)
