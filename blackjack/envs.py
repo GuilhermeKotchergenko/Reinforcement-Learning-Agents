@@ -2,6 +2,7 @@ import gymnasium as gym
 from gymnasium.wrappers import FlattenObservation
 from blackjack.hit_penalty import make_hit_penalty_env
 from blackjack.dealer_h17 import make_dealer_h17_env
+from blackjack.double_down import make_double_down_env
 
 
 def make_env(**kwargs) -> gym.Env:
@@ -20,4 +21,5 @@ ENVS = {
     "original": make_env,
     "hit_penalty": make_hit_penalty_env,
     "dealer_h17": make_dealer_h17_env,
+    "double_down": make_double_down_env,
 }
