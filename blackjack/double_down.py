@@ -22,8 +22,10 @@ class DoubleDownEnv(BlackjackEnv):
     Dobrar só vale na primeira decisão; depois disso a ação 2 conta como pedir carta.
     """
 
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
+    def __init__(self, render_mode: str | None = None, natural: bool = False, sab: bool = True):
+        # sab=True por padrão, como o gym.make("Blackjack-v1") do original. O padrão da classe
+        # BlackjackEnv é sab=False, que muda a regra do natural e o retorno em ~0,35 ponto.
+        super().__init__(render_mode=render_mode, natural=natural, sab=sab)
         self.action_space = spaces.Discrete(3)
         self.observation_space = spaces.Tuple(
             (
