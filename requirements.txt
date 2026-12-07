@@ -3,6 +3,8 @@
 # versões fixas: os padrões do SB3 mudam entre versões, e os resultados precisam ser reproduzíveis
 torch==2.15.0
 gymnasium==1.4.0
+# render do Blackjack (extra toy-text do gymnasium); o treino não precisa
+pygame-ce==2.5.8
 stable-baselines3==2.9.2
 tensorboard
 matplotlib
