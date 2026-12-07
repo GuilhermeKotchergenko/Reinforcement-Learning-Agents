@@ -1,5 +1,6 @@
 import gymnasium as gym
 from gymnasium.wrappers import FlattenObservation
+from blackjack.hit_penalty import make_hit_penalty_env
 
 
 def make_env(**kwargs) -> gym.Env:
@@ -16,4 +17,5 @@ def make_env(**kwargs) -> gym.Env:
 # Uma entrada por linha, para que o merge entre tarefas seja só "ficar com as duas linhas".
 ENVS = {
     "original": make_env,
+    "hit_penalty": make_hit_penalty_env,
 }
