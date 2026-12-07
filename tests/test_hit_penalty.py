@@ -1,6 +1,7 @@
 import pytest
 
 from blackjack.envs import ENVS
+from blackjack.evaluate import enumerate_observations, play_episodes
 from blackjack.hit_penalty import make_hit_penalty_env
 
 HIT, STAND = 1, 0
@@ -61,3 +62,17 @@ def test_zero_penalty_matches_original():
             obs_a, _ = original.reset()
             obs_b, _ = shaped.reset()
             assert (obs_a == obs_b).all()
+
+
+def test_wrapper_inside_flatten_keeps_original_space():
+    # A tabela de política enumera env.env.observation_space: precisa ser o Tuple original.
+    states, observations = enumerate_observations(make_hit_penalty_env())
+    assert len(states) == 704
+    assert observations.shape == (704, 45)
+
+
+def test_evaluation_measures_game_reward_not_penalty():
+    # Pedir carta sempre: a recompensa de treino seria -1 menos 0,1 por carta,
+    # mas a avaliação mede o resultado real, -1 em toda mão.
+    returns = play_episodes(make_hit_penalty_env(), lambda obs: HIT, episodes=200, seed=10000)
+    assert set(returns) == {-1.0}
