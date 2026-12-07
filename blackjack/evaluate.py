@@ -282,6 +282,7 @@ def evaluate_model(
             episodes=episodes,
             metrics=metrics,
             results_dir=results_dir,
+            eval_seed=eval_seed,
         )
 
         save_policy_table(
@@ -342,6 +343,7 @@ def evaluate_basic(
             episodes=episodes,
             metrics=metrics,
             results_dir=results_dir,
+            eval_seed=eval_seed,
         )
 
         return metrics
@@ -357,6 +359,7 @@ def save_evaluation_results(
         episodes: int,
         metrics: dict[str, float],
         results_dir: Path = Path("results"),
+        eval_seed: int = 10000,
 ) -> Path:
     """Guarda os resultados de uma avaliação num ficheiro CSV.
 
@@ -367,6 +370,7 @@ def save_evaluation_results(
         episodes (int): Número de episódios avaliados.
         metrics (dict[str, float]): Métricas da avaliação.
         results_dir (Path): Diretório dos resultados.
+        eval_seed (int): Seed de avaliação, guardada para se saber que mãos foram jogadas.
 
     Returns:
         Path: Caminho do ficheiro CSV criado.
@@ -387,6 +391,7 @@ def save_evaluation_results(
         'algo': algo_name,
         'seed': seed,
         'episodes': episodes,
+        'eval_seed': eval_seed,
         **metrics,
     }
 
