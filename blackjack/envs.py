@@ -1,6 +1,5 @@
 import gymnasium as gym
 from gymnasium.wrappers import FlattenObservation
-
 from blackjack.hit_penalty import make_hit_penalty_env
 
 
