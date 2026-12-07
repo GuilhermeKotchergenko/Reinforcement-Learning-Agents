@@ -2,6 +2,7 @@ from contextlib import contextmanager
 
 import gymnasium as gym
 from gymnasium import spaces
+from gymnasium.envs.registration import EnvSpec
 from gymnasium.envs.toy_text.blackjack import (
     BlackjackEnv,
     cmp,
@@ -28,6 +29,13 @@ class DoubleDownEnv(BlackjackEnv):
         # sab=True por padrão, como o gym.make("Blackjack-v1") do original. O padrão da classe
         # BlackjackEnv é sab=False, que muda a regra do natural e o retorno em ~0,35 ponto.
         super().__init__(render_mode=render_mode, natural=natural, sab=sab)
+        # Instanciado direto (sem gym.make), o ambiente não teria spec: o render sem render_mode
+        # quebrava num assert e o Monitor gravava env_id "None".
+        self.spec = EnvSpec(
+            id="BlackjackDoubleDown-v0",
+            entry_point="blackjack.double_down:DoubleDownEnv",
+            kwargs={"render_mode": render_mode, "natural": natural, "sab": sab},
+        )
         self.action_space = spaces.Discrete(3)
         self.observation_space = spaces.Tuple(
             (
