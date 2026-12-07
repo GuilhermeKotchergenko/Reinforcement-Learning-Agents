@@ -1,4 +1,5 @@
 import gymnasium as gym
+from gymnasium.envs.registration import EnvSpec
 from gymnasium.envs.toy_text.blackjack import (
     BlackjackEnv,
     cmp,
@@ -25,6 +26,13 @@ class DealerH17Env(BlackjackEnv):
         # sab=True por padrão, como o gym.make("Blackjack-v1") do original. O padrão da classe
         # BlackjackEnv é sab=False, que muda a regra do natural e o retorno em ~0,35 ponto.
         super().__init__(render_mode=render_mode, natural=natural, sab=sab)
+        # Instanciado direto (sem gym.make), o ambiente não teria spec: o render sem render_mode
+        # quebrava num assert e o Monitor gravava env_id "None".
+        self.spec = EnvSpec(
+            id="BlackjackDealerH17-v0",
+            entry_point="blackjack.dealer_h17:DealerH17Env",
+            kwargs={"render_mode": render_mode, "natural": natural, "sab": sab},
+        )
 
     def step(self, action):
         assert self.action_space.contains(action)
