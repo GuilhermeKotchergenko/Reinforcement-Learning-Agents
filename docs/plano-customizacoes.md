@@ -36,6 +36,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 **Interface de cada ambiente customizado**
 - [ ] Expor uma função `make_<nome>_env(**kwargs) -> gym.Env` que devolve o ambiente **já com `FlattenObservation`**, igual a `make_env` em [blackjack/envs.py](../blackjack/envs.py).
 - [ ] Não importar `blackjack.envs` dentro do módulo (evita import circular). Importe direto de `gymnasium`.
+- [ ] **Mesmas regras do original:** o `original` é `gym.make("Blackjack-v1")`, registrado com `sab=True` (natural do jogador ganha +1, a menos que o dealer também tenha natural). Instanciar `BlackjackEnv(...)` direto usa o padrão da classe, `sab=False` (natural contra 21 de várias cartas do dealer vira empate), o que muda o retorno em ~0,35 ponto sem relação com a customização. Subclasses de `BlackjackEnv` usam `sab=True` por padrão, e os testes comparam com `ENVS["original"]`, não com a classe crua.
 - [ ] O ambiente precisa passar no `check_env` do SB3. O teste [tests/test_envs.py](../tests/test_envs.py) já faz isso para tudo que está em `ENVS`.
 - [ ] **Resultado real da mão:** no passo final de cada episódio, colocar em `info["game_reward"]` o ganho/perda real do jogo (+1, 0, -1; ou ×2 se dobrou; +1,5 em natural se ativado). Isso é o que a avaliação mede. A recompensa de treino pode ser diferente (ex.: Tarefa A), mas o `game_reward` é sempre o dinheiro de verdade. Em ambientes com várias mãos por episódio (Tarefa F), a chave aparece no passo final de **cada mão**. O teste [tests/test_envs.py](../tests/test_envs.py) cobra a chave no fim do episódio em todo ambiente de `ENVS`, menos o `original`.
 - [ ] Usar sempre `self.np_random` (ou `env.unwrapped.np_random`) para sortear cartas, para que `reset(seed=...)` torne o episódio reprodutível.
@@ -143,7 +144,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 
 **Hipótese:** quando o dealer também pede carta com 17 "soft" (17 contando um ás como 11), o retorno médio do agente cai cerca de 0,2 ponto percentual e a política **não muda**.
 
-**Valores de conferência (programação dinâmica, baralho infinito):** o retorno ótimo vai de -0,0466 para -0,0489 (queda de 0,23 ponto), e a política ótima de parar/pedir é idêntica nos 280 estados alcançáveis. Se a tabela de política do agente mudar perto de 17, é ruído de treino, não efeito da regra.
+**Valores de conferência (programação dinâmica, baralho infinito):** o retorno ótimo vai de -0,0431 para -0,0453 (queda de 0,22 ponto), e a política ótima de parar/pedir é idêntica nos 280 estados alcançáveis. Se a tabela de política do agente mudar perto de 17, é ruído de treino, não efeito da regra.
 
 **Atenção:** com 100 mil mãos de avaliação o erro padrão é ~0,3 ponto, maior que o efeito. Avaliar com 1 milhão de mãos por modelo (ver Convenções).
 
@@ -451,13 +452,15 @@ A Etapa 1 mostra que contar dá lucro; não mostra que o agente consegue aprende
 
 | Chamada | Valor esperado do jogo |
 | --- | --- |
-| `solve()` (original) | -0,0466 |
-| `solve(dealer_hits_soft_17=True)` | -0,0489 |
-| `solve(allow_double=True)` | -0,0340 |
+| `solve()` (original) | -0,0431 |
+| `solve(dealer_hits_soft_17=True)` | -0,0453 |
+| `solve(allow_double=True)` | -0,0306 |
 | `solve(natural=True)` | -0,0257 |
 | `solve(allow_double=True, natural=True)` | -0,0132 |
 
-Com `hit_penalty=-0.1`, 18 estados trocam de "pedir carta" para "parar", e o retorno real dessa política (sem contar a penalidade) é -0,0557.
+Com `hit_penalty=-0.1`, 18 estados trocam de "pedir carta" para "parar", e o retorno real dessa política (sem contar a penalidade) é -0,0523.
+
+Os valores acima seguem as regras do `original` (`sab=True`; ver Convenções), menos os com `natural=True`: no Gymnasium, `sab=True` ignora `natural`, então o 3:2 só existe com `sab=False` (natural contra 21 de várias cartas do dealer empata). Com `sab=False` e sem 3:2, os três primeiros valores seriam -0,0466, -0,0489 e -0,0340.
 
 **Não vale para:** Tarefas D e F (baralho finito: o estado inclui o sapato inteiro) e Tarefa E (o agente não conhece o desafio). Nelas a referência continua sendo a basic strategy; na Tarefa F é a política de `solve(allow_double=True, natural=True)`, que os apostadores de referência usam para jogar as mãos.
 
@@ -510,7 +513,7 @@ O enunciado pede uma apresentação que resuma os resultados. É a entrega final
 5. [ ] O que as customizações implicam para o desempenho do agente (vereditos de `docs/resultados.md`).
 
 **O que a apresentação também precisa dizer (ligação com a teórica)**
-- [ ] **Qual é o melhor resultado possível:** no jogo original, o retorno ótimo é -0,047 por mão, com ~43% de vitórias (Tarefa H). O tutorial da disciplina (`sigarra/Gymnasium QuickStart.ipynb`) fala em 49% de vitórias e retorno entre -0,02 e +0,01, o que é impossível nestas regras. Dizer isso num slide, para que um agente com -0,05 não pareça mal treinado.
+- [ ] **Qual é o melhor resultado possível:** no jogo original, o retorno ótimo é -0,043 por mão, com ~43% de vitórias (Tarefa H). O tutorial da disciplina (`sigarra/Gymnasium QuickStart.ipynb`) fala em 49% de vitórias e retorno entre -0,02 e +0,01, o que é impossível nestas regras. Dizer isso num slide, para que um agente com -0,05 não pareça mal treinado.
 - [ ] **Por que rede neural num problema de 704 estados:** a teórica diz que com poucos estados se usam métodos tabulares. Usamos rede porque o enunciado exige o SB3, que só tem métodos com aproximação. A política ótima da Tarefa H é a referência tabular.
 - [ ] **Curva de treino do DQN:** ele aprende a política gulosa, mas joga com ε durante o treino (o caso do Cliff Walking). Por isso as curvas vêm da avaliação periódica, não do log de treino.
 - [ ] **Desconto:** qual `gamma` foi usado e por quê (Tarefa G).
