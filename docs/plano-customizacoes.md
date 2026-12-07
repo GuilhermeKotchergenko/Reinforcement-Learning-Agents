@@ -24,7 +24,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 ## Convenções (valem para todas as tarefas)
 
 **Ambiente de trabalho**
-- [ ] Python 3.14 na `.venv`. Rode tudo com `.venv/bin/python`. Dependências em `requirements.txt` (instale com `uv pip install -r requirements.txt`).
+- [ ] Python 3.12 na `.venv`. Rode tudo com `.venv/bin/python`. Dependências em `requirements.txt` (instale com `uv pip install -r requirements.txt`).
 - [ ] Cada agente trabalha no próprio branch: `feat/<nome-da-tarefa>` (ex.: `feat/hit-penalty`). Não faça merge na `main`.
 - [ ] Testes: `.venv/bin/python -m pytest`. Todos precisam passar antes de entregar.
 
@@ -36,6 +36,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 **Interface de cada ambiente customizado**
 - [ ] Expor uma função `make_<nome>_env(**kwargs) -> gym.Env` que devolve o ambiente **já com `FlattenObservation`**, igual a `make_env` em [blackjack/envs.py](../blackjack/envs.py).
 - [ ] Não importar `blackjack.envs` dentro do módulo (evita import circular). Importe direto de `gymnasium`.
+- [ ] **Mesmas regras do original:** o `original` é `gym.make("Blackjack-v1")`, registrado com `sab=True` (natural do jogador ganha +1, a menos que o dealer também tenha natural). Instanciar `BlackjackEnv(...)` direto usa o padrão da classe, `sab=False` (natural contra 21 de várias cartas do dealer vira empate), o que muda o retorno em ~0,35 ponto sem relação com a customização. Subclasses de `BlackjackEnv` usam `sab=True` por padrão, e os testes comparam com `ENVS["original"]`, não com a classe crua.
 - [ ] O ambiente precisa passar no `check_env` do SB3. O teste [tests/test_envs.py](../tests/test_envs.py) já faz isso para tudo que está em `ENVS`.
 - [ ] **Resultado real da mão:** no passo final de cada episódio, colocar em `info["game_reward"]` o ganho/perda real do jogo (+1, 0, -1; ou ×2 se dobrou; +1,5 em natural se ativado). Isso é o que a avaliação mede. A recompensa de treino pode ser diferente (ex.: Tarefa A), mas o `game_reward` é sempre o dinheiro de verdade. Em ambientes com várias mãos por episódio (Tarefa F), a chave aparece no passo final de **cada mão**. O teste [tests/test_envs.py](../tests/test_envs.py) cobra a chave no fim do episódio em todo ambiente de `ENVS`, menos o `original`.
 - [ ] Usar sempre `self.np_random` (ou `env.unwrapped.np_random`) para sortear cartas, para que `reset(seed=...)` torne o episódio reprodutível.
@@ -96,8 +97,8 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
    - [x] Carrega o modelo salvo e joga `--episodes` mãos com `deterministic=True`, numa seed de avaliação diferente da de treino.
    - [x] **Joga pela tabela de política**, não chamando `predict` a cada passo: monta a tabela (item "Tabela de política" abaixo) como um dicionário `observação achatada (obs.tobytes()) -> ação` e consulta a cada passo. A função que joga as mãos recebe qualquer função `observação -> ação`, para servir também à curva do `train.py`, ao `--policy basic` e ao `--stochastic`.
    - [x] Mede pela **soma** do `info["game_reward"]` de todos os passos do episódio em que a chave aparece (na Tarefa F um episódio tem até 300 mãos, cada uma com seu `game_reward`; nos outros ambientes a soma tem uma parcela só). Se a chave não aparecer em nenhum passo, usa a soma das recompensas do episódio.
-   - [x] Grava `results/eval/<env>_<algo>_s<seed>.csv`, com uma linha, sobrescrito a cada execução: `env, algo, seed, episodes, mean_return, std_return, win_rate, draw_rate, loss_rate`. É um arquivo por avaliação, como em `curves/` e `policies/`: avaliar de novo não duplica linha, e as tarefas que acrescentam colunas (E) ou tags (G) não estragam um arquivo que já existe. Quem lê junta tudo com `glob`.
-   - [x] Aceita `--policy basic` no lugar de um modelo, para avaliar a basic strategy (item 3). Nesse caso o arquivo é `results/eval/<env>_basic.csv` e a coluna `algo` vale `basic`.
+   - [x] Grava `results/eval/<env>_<algo>_s<seed>.csv`, com uma linha, sobrescrito a cada execução: `env, algo, seed, episodes, eval_seed, mean_return, std_return, win_rate, draw_rate, loss_rate`. É um arquivo por avaliação, como em `curves/` e `policies/`: avaliar de novo não duplica linha, e as tarefas que acrescentam colunas (E) ou tags (G) não estragam um arquivo que já existe. Quem lê junta tudo com `glob`.
+   - [x] Aceita `--policy basic` no lugar de um modelo, para avaliar a basic strategy (item 3). Nesse caso o arquivo é `results/eval/<env>_basic.csv` e a coluna `algo` vale `basic`. Vale em qualquer ambiente com a observação original (3 campos) e ações 0/1 (`original`, `hit_penalty`, `dealer_h17`); nos outros (ex.: `double_down`) termina com erro.
    - [x] `--eval-seed` (padrão 10000), igual para todos os agentes (ver Convenções).
    - [x] `--stochastic`: joga amostrando da política em vez de `deterministic=True`. Necessário na Tarefa F, onde a política ótima pode ser aleatória de propósito. Aqui a tabela não serve: chama `predict(deterministic=False)` a cada passo.
    - [x] **Tabela de política:** grava em `results/policies/<env>_<algo>_s<seed>.csv` a ação escolhida em **cada estado possível**. Enumerar o produto dos campos `Discrete` do espaço de observação original (antes do `FlattenObservation`), achatar e chamar `predict` uma vez só. Colunas: uma por campo da observação + `action`. É a base dos mapas soma × carta do dealer.
@@ -125,15 +126,15 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 **Enquadramento teórico:** a penalidade muda o objetivo, logo muda a política ótima. É o aviso da teórica, "a recompensa diz o quê, não como": equivale a recompensar a captura de peças no xadrez. Na apresentação, descrever como mudança de objetivo, não como ajuda ao aprendizado. Verificar "para mais cedo" na tabela de política.
 
 **Entregas**
-1. [ ] `blackjack/hit_penalty.py` com:
-   - [ ] Um `gym.Wrapper` que soma `penalty` (padrão `-0.1`) à recompensa sempre que a ação for 1 (pedir carta).
-   - [ ] Guarda o resultado real em `info["game_reward"]` no passo final (a recompensa original, sem a penalidade).
-   - [ ] `make_hit_penalty_env(penalty=-0.1, **kwargs)`.
-2. [ ] Registro: `"hit_penalty": make_hit_penalty_env` em `ENVS`.
-3. [ ] `tests/test_hit_penalty.py`:
-   - [ ] Pedir carta sem estourar dá recompensa -0,1.
-   - [ ] No passo final, `game_reward` está em {-1, 0, 1}. Se a última ação foi pedir carta (estourou), `reward = game_reward - 0,1`; se foi parar, `reward = game_reward`.
-   - [ ] `penalty=0` se comporta igual ao original com a mesma seed.
+1. [x] `blackjack/hit_penalty.py` com:
+   - [x] Um `gym.Wrapper` que soma `penalty` (padrão `-0.1`) à recompensa sempre que a ação for 1 (pedir carta).
+   - [x] Guarda o resultado real em `info["game_reward"]` no passo final (a recompensa original, sem a penalidade).
+   - [x] `make_hit_penalty_env(penalty=-0.1, **kwargs)`.
+2. [x] Registro: `"hit_penalty": make_hit_penalty_env` em `ENVS`.
+3. [x] `tests/test_hit_penalty.py`:
+   - [x] Pedir carta sem estourar dá recompensa -0,1.
+   - [x] No passo final, `game_reward` está em {-1, 0, 1}. Se a última ação foi pedir carta (estourou), `reward = game_reward - 0,1`; se foi parar, `reward = game_reward`.
+   - [x] `penalty=0` se comporta igual ao original com a mesma seed.
 
 **Pronto quando:** o `pytest` passa e o ambiente aparece em `ENVS`.
 
@@ -143,7 +144,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 
 **Hipótese:** quando o dealer também pede carta com 17 "soft" (17 contando um ás como 11), o retorno médio do agente cai cerca de 0,2 ponto percentual e a política **não muda**.
 
-**Valores de conferência (programação dinâmica, baralho infinito):** o retorno ótimo vai de -0,0466 para -0,0489 (queda de 0,23 ponto), e a política ótima de parar/pedir é idêntica nos 280 estados alcançáveis. Se a tabela de política do agente mudar perto de 17, é ruído de treino, não efeito da regra.
+**Valores de conferência (programação dinâmica, baralho infinito):** o retorno ótimo vai de -0,0431 para -0,0453 (queda de 0,22 ponto), e a política ótima de parar/pedir é idêntica nos 280 estados alcançáveis. Se a tabela de política do agente mudar perto de 17, é ruído de treino, não efeito da regra.
 
 **Atenção:** com 100 mil mãos de avaliação o erro padrão é ~0,3 ponto, maior que o efeito. Avaliar com 1 milhão de mãos por modelo (ver Convenções).
 
@@ -451,13 +452,15 @@ A Etapa 1 mostra que contar dá lucro; não mostra que o agente consegue aprende
 
 | Chamada | Valor esperado do jogo |
 | --- | --- |
-| `solve()` (original) | -0,0466 |
-| `solve(dealer_hits_soft_17=True)` | -0,0489 |
-| `solve(allow_double=True)` | -0,0340 |
+| `solve()` (original) | -0,0431 |
+| `solve(dealer_hits_soft_17=True)` | -0,0453 |
+| `solve(allow_double=True)` | -0,0306 |
 | `solve(natural=True)` | -0,0257 |
 | `solve(allow_double=True, natural=True)` | -0,0132 |
 
-Com `hit_penalty=-0.1`, 18 estados trocam de "pedir carta" para "parar", e o retorno real dessa política (sem contar a penalidade) é -0,0557.
+Com `hit_penalty=-0.1`, 18 estados trocam de "pedir carta" para "parar", e o retorno real dessa política (sem contar a penalidade) é -0,0523.
+
+Os valores acima seguem as regras do `original` (`sab=True`; ver Convenções), menos os com `natural=True`: no Gymnasium, `sab=True` ignora `natural`, então o 3:2 só existe com `sab=False` (natural contra 21 de várias cartas do dealer empata). Com `sab=False` e sem 3:2, os três primeiros valores seriam -0,0466, -0,0489 e -0,0340.
 
 **Não vale para:** Tarefas D e F (baralho finito: o estado inclui o sapato inteiro) e Tarefa E (o agente não conhece o desafio). Nelas a referência continua sendo a basic strategy; na Tarefa F é a política de `solve(allow_double=True, natural=True)`, que os apostadores de referência usam para jogar as mãos.
 
@@ -510,7 +513,7 @@ O enunciado pede uma apresentação que resuma os resultados. É a entrega final
 5. [ ] O que as customizações implicam para o desempenho do agente (vereditos de `docs/resultados.md`).
 
 **O que a apresentação também precisa dizer (ligação com a teórica)**
-- [ ] **Qual é o melhor resultado possível:** no jogo original, o retorno ótimo é -0,047 por mão, com ~43% de vitórias (Tarefa H). O tutorial da disciplina (`sigarra/Gymnasium QuickStart.ipynb`) fala em 49% de vitórias e retorno entre -0,02 e +0,01, o que é impossível nestas regras. Dizer isso num slide, para que um agente com -0,05 não pareça mal treinado.
+- [ ] **Qual é o melhor resultado possível:** no jogo original, o retorno ótimo é -0,043 por mão, com ~43% de vitórias (Tarefa H). O tutorial da disciplina (`sigarra/Gymnasium QuickStart.ipynb`) fala em 49% de vitórias e retorno entre -0,02 e +0,01, o que é impossível nestas regras. Dizer isso num slide, para que um agente com -0,05 não pareça mal treinado.
 - [ ] **Por que rede neural num problema de 704 estados:** a teórica diz que com poucos estados se usam métodos tabulares. Usamos rede porque o enunciado exige o SB3, que só tem métodos com aproximação. A política ótima da Tarefa H é a referência tabular.
 - [ ] **Curva de treino do DQN:** ele aprende a política gulosa, mas joga com ε durante o treino (o caso do Cliff Walking). Por isso as curvas vêm da avaliação periódica, não do log de treino.
 - [ ] **Desconto:** qual `gamma` foi usado e por quê (Tarefa G).
