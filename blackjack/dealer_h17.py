@@ -21,6 +21,11 @@ def dealer_must_hit(hand) -> bool:
 class DealerH17Env(BlackjackEnv):
     """Blackjack em que o dealer também pede carta com 17 "soft" (H17)."""
 
+    def __init__(self, render_mode: str | None = None, natural: bool = False, sab: bool = True):
+        # sab=True por padrão, como o gym.make("Blackjack-v1") do original. O padrão da classe
+        # BlackjackEnv é sab=False, que muda a regra do natural e o retorno em ~0,35 ponto.
+        super().__init__(render_mode=render_mode, natural=natural, sab=sab)
+
     def step(self, action):
         assert self.action_space.contains(action)
         if action:  # pedir carta: igual ao original
