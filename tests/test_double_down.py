@@ -160,3 +160,17 @@ def test_render_without_mode_warns_and_monitor_has_env_id(tmp_path):
     monitor = Monitor(make_double_down_env(), filename=str(tmp_path / "run"))
     monitor.close()
     assert '"env_id": "BlackjackDoubleDown-v0"' in (tmp_path / "run.monitor.csv").read_text()
+
+
+def test_render_rgb_array_with_real_pygame(monkeypatch):
+    # Com pygame instalado (gymnasium[toy-text]); sem ele, o teste é pulado.
+    import pytest
+    pytest.importorskip("pygame")
+    # Sem ecrã (ex.: via SSH), o pygame derruba o processo inteiro; o driver "dummy" evita isso.
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    env = DoubleDownEnv(render_mode="rgb_array")
+    obs, _ = env.reset(seed=0)
+    assert env.render().shape == (376, 384, 3)
+    env.step(DOUBLE)
+    assert env.render().shape == (376, 384, 3)
+    assert len(env._get_obs()) == 4
