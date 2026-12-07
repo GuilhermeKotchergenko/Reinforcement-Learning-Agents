@@ -1,5 +1,6 @@
 import sys
 import types
+import warnings
 
 import numpy as np
 from gymnasium.envs.toy_text import blackjack as gym_blackjack
@@ -144,3 +145,18 @@ def test_render_with_four_field_observation(monkeypatch):
     assert frame.shape == (2, 2, 3)
     assert drawn[-1][:3] == obs[:3]
     assert env._get_obs() == obs  # depois do render, a observação volta a ter 4 campos
+
+
+def test_render_without_mode_warns_and_monitor_has_env_id(tmp_path):
+    from stable_baselines3.common.monitor import Monitor
+
+    env = DoubleDownEnv()
+    env.reset(seed=0)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        assert env.render() is None  # o original só avisa; sem spec, quebrava num assert
+    assert any("render" in str(w.message) for w in caught)
+
+    monitor = Monitor(make_double_down_env(), filename=str(tmp_path / "run"))
+    monitor.close()
+    assert '"env_id": "BlackjackDoubleDown-v0"' in (tmp_path / "run.monitor.csv").read_text()
