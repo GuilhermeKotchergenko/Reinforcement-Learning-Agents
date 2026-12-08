@@ -6,7 +6,7 @@ Dez tarefas, cada uma para um agente. A **Tarefa 0** (pipeline de treino e avali
 
 | Tarefa | Entrega | Tempo estimado | Depende de |
 | --- | --- | --- | --- |
-| 0. Pipeline | `train.py`, `evaluate.py`, `basic_strategy.py` | ~15h (real) | — |
+| 0. Pipeline | `train.py`, `evaluate.py`, `basic_strategy.py` | ~15h | — |
 | A. Penalidade por carta | `blackjack/hit_penalty.py` | ~1h | — |
 | B. Dealer H17 | `blackjack/dealer_h17.py` | ~2h | — |
 | C. Double down | `blackjack/double_down.py` | ~3–4h | — |
@@ -24,7 +24,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 ## Convenções (valem para todas as tarefas)
 
 **Ambiente de trabalho**
-- [ ] Python 3.12 na `.venv`. Rode tudo com `.venv/bin/python`. Dependências em `requirements.txt` (instale com `uv pip install -r requirements.txt`).
+- [ ] Python 3.14 na `.venv`. Rode tudo com `.venv/bin/python`. Dependências em `requirements.txt` (instale com `uv pip install -r requirements.txt`).
 - [ ] Cada agente trabalha no próprio branch: `feat/<nome-da-tarefa>` (ex.: `feat/hit-penalty`). Não faça merge na `main`.
 - [ ] Testes: `.venv/bin/python -m pytest`. Todos precisam passar antes de entregar.
 
