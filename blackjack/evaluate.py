@@ -283,6 +283,7 @@ def evaluate_model(
             metrics=metrics,
             results_dir=results_dir,
             eval_seed=eval_seed,
+            stochastic=stochastic,
         )
 
         save_policy_table(
@@ -360,6 +361,7 @@ def save_evaluation_results(
         metrics: dict[str, float],
         results_dir: Path = Path("results"),
         eval_seed: int = 10000,
+        stochastic: bool = False,
 ) -> Path:
     """Guarda os resultados de uma avaliação num ficheiro CSV.
 
@@ -371,6 +373,7 @@ def save_evaluation_results(
         metrics (dict[str, float]): Métricas da avaliação.
         results_dir (Path): Diretório dos resultados.
         eval_seed (int): Seed de avaliação, guardada para se saber que mãos foram jogadas.
+        stochastic (bool): Acrescenta o sufixo "_stochastic" ao nome do CSV se for True.
 
     Returns:
         Path: Caminho do ficheiro CSV criado.
@@ -384,7 +387,10 @@ def save_evaluation_results(
     else:
         run_name = f"{env_name}_{algo_name}_s{seed}"
 
-    file_path = eval_dir / f"{run_name}.csv"
+    if stochastic:
+        file_path = eval_dir / f"{run_name}_stochastic.csv"
+    else:
+        file_path = eval_dir / f"{run_name}.csv"
 
     row = {
         'env': env_name,
