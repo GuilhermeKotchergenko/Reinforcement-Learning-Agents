@@ -6,7 +6,7 @@ Dez tarefas, cada uma para um agente. A **Tarefa 0** (pipeline de treino e avali
 
 | Tarefa | Entrega | Tempo estimado | Depende de |
 | --- | --- | --- | --- |
-| 0. Pipeline | `train.py`, `evaluate.py`, `basic_strategy.py` | ~15h (real) | — |
+| 0. Pipeline | `train.py`, `evaluate.py`, `basic_strategy.py` | ~15h | — |
 | A. Penalidade por carta | `blackjack/hit_penalty.py` | ~1h | — |
 | B. Dealer H17 | `blackjack/dealer_h17.py` | ~2h | — |
 | C. Double down | `blackjack/double_down.py` | ~3–4h | — |
@@ -24,7 +24,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 ## Convenções (valem para todas as tarefas)
 
 **Ambiente de trabalho**
-- [ ] Python 3.12 na `.venv`. Rode tudo com `.venv/bin/python`. Dependências em `requirements.txt` (instale com `uv pip install -r requirements.txt`).
+- [ ] Python 3.14 na `.venv`. Rode tudo com `.venv/bin/python`. Dependências em `requirements.txt` (instale com `uv pip install -r requirements.txt`).
 - [ ] Cada agente trabalha no próprio branch: `feat/<nome-da-tarefa>` (ex.: `feat/hit-penalty`). Não faça merge na `main`.
 - [ ] Testes: `.venv/bin/python -m pytest`. Todos precisam passar antes de entregar.
 
@@ -204,25 +204,25 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 **Por que 2 baralhos:** estimativa do ganho máximo da contagem nas decisões de parar/pedir (política ótima para a composição média do sapato em cada true count): ~0,05 ponto com 6 baralhos e penetração de 75%, ~0,19 ponto com 2 baralhos e 85%. O primeiro fica abaixo de 1 erro padrão da diferença, então nem um agente perfeito sairia do ruído; o segundo dá ~3 erros padrão. O ganho se concentra nos true counts extremos (-5 e +5).
 
 **Regras**
-- [ ] Sapato de `n_decks` baralhos (padrão 2), embaralhado com `self.np_random`. As cartas saem do sapato sem reposição.
-- [ ] Reembaralha no `reset` quando restar menos de 15% das cartas (parâmetro `penetration`, padrão 0,85). O sapato **persiste entre episódios**; só é recriado ao reembaralhar.
-- [ ] Contagem Hi-Lo: cartas 2–6 valem +1, 7–9 valem 0, 10 e ás valem -1. A contagem considera todas as cartas já vistas: as do jogador e a carta aberta do dealer durante a mão, e a mão inteira do dealer quando ela termina.
-- [ ] "True count" = contagem corrida ÷ baralhos restantes, arredondada e limitada a [-5, 5]. Na observação vira `Discrete(11)` (valor + 5).
+- [x] Sapato de `n_decks` baralhos (padrão 2), embaralhado com `self.np_random`. As cartas saem do sapato sem reposição.
+- [x] Reembaralha no `reset` quando restar menos de 15% das cartas (parâmetro `penetration`, padrão 0,85). O sapato **persiste entre episódios**; só é recriado ao reembaralhar.
+- [x] Contagem Hi-Lo: cartas 2–6 valem +1, 7–9 valem 0, 10 e ás valem -1. A contagem considera todas as cartas já vistas: as do jogador e a carta aberta do dealer durante a mão, e a mão inteira do dealer quando ela termina.
+- [x] "True count" = contagem corrida ÷ baralhos restantes, arredondada e limitada a [-5, 5]. Na observação vira `Discrete(11)` (valor + 5). No arredondamento, .5 afasta-se do zero (2,5 → 3, -2,5 → -3), não o `round()` do Python, que arredonda .5 para o par (2,5 → 2). `reset(seed=...)` recria o sapato a partir do gerador novo: sem isso, a mesma seed não daria as mesmas mãos num ambiente já usado (ex.: a avaliação periódica do `train.py`, que reaproveita o ambiente).
 
 **Entregas**
-1. [ ] `blackjack/card_counting.py` com:
-   - [ ] Uma subclasse de `BlackjackEnv` que sobrescreve `reset` e `step` para tirar cartas do sapato em vez de `draw_card`.
-   - [ ] Parâmetro `show_count: bool`. Com `True`, a observação é `(soma, carta do dealer, ás usável, true_count)`. Com `False`, a observação é a original, e o resto do jogo é idêntico (é o grupo de controle).
-   - [ ] `info["game_reward"]` no passo final e `info["true_count"]` em todo passo (mesmo com `show_count=False`, para análise).
-   - [ ] `make_card_counting_env(show_count=True, n_decks=2, penetration=0.85, **kwargs)`, com `FlattenObservation`.
-   - [ ] O sapato e a contagem Hi-Lo ficam numa classe separada e reutilizável (ex.: `Shoe`, com `draw()`, `running_count`, `true_count` e `needs_shuffle`), porque a Tarefa F usa a mesma lógica.
-2. [ ] Registro de **dois** ambientes em `ENVS`: `"finite_deck": lambda **kw: make_card_counting_env(show_count=False, **kw)` e `"card_counting": make_card_counting_env`.
-3. [ ] `tests/test_card_counting.py`:
-   - [ ] Um sapato de 1 baralho tem 52 cartas, com 4 de cada valor de 1 a 9 e 16 de valor 10.
-   - [ ] Depois de várias mãos sem reembaralhar, o número de cartas restantes cai certinho.
-   - [ ] A contagem corrida bate com o Hi-Lo calculado à mão sobre as cartas vistas.
-   - [ ] Reembaralha quando passa da penetração, e a contagem volta a 0.
-   - [ ] Mesma seed → mesma sequência de mãos.
+1. [x] `blackjack/card_counting.py` com:
+   - [x] Uma subclasse de `BlackjackEnv` que sobrescreve `reset` e `step` para tirar cartas do sapato em vez de `draw_card`.
+   - [x] Parâmetro `show_count: bool`. Com `True`, a observação é `(soma, carta do dealer, ás usável, true_count)`. Com `False`, a observação é a original, e o resto do jogo é idêntico (é o grupo de controle).
+   - [x] `info["game_reward"]` no passo final e `info["true_count"]` em todo passo (mesmo com `show_count=False`, para análise).
+   - [x] `make_card_counting_env(show_count=True, n_decks=2, penetration=0.85, **kwargs)`, com `FlattenObservation`.
+   - [x] O sapato e a contagem Hi-Lo ficam numa classe separada e reutilizável (ex.: `Shoe`, com `draw()`, `running_count`, `true_count` e `needs_shuffle`), porque a Tarefa F usa a mesma lógica.
+2. [x] Registro de **dois** ambientes em `ENVS`: `"finite_deck": lambda **kw: make_card_counting_env(show_count=False, **kw)` e `"card_counting": make_card_counting_env`.
+3. [x] `tests/test_card_counting.py`:
+   - [x] Um sapato de 1 baralho tem 52 cartas, com 4 de cada valor de 1 a 9 e 16 de valor 10.
+   - [x] Depois de várias mãos sem reembaralhar, o número de cartas restantes cai certinho.
+   - [x] A contagem corrida bate com o Hi-Lo calculado à mão sobre as cartas vistas.
+   - [x] Reembaralha quando passa da penetração, e a contagem volta a 0.
+   - [x] Mesma seed → mesma sequência de mãos.
 
 **Pronto quando:** o `pytest` passa e os dois ambientes aparecem em `ENVS`.
 
