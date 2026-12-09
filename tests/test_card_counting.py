@@ -37,3 +37,18 @@ def test_hidden_card_only_counts_when_revealed():
 
     shoe.reveal(hidden_card)
     assert shoe.running_count == 1
+
+
+def test_true_count():
+    shoe = Shoe(rng=np.random.default_rng(42), n_decks=2)
+    shoe.running_count = 3
+
+    for _ in range(26):
+        shoe.draw()
+
+    assert shoe.true_count == 2
+
+    for _ in range(52):
+        shoe.draw()
+
+    assert shoe.true_count == 5
