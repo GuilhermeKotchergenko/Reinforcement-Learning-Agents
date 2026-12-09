@@ -22,3 +22,14 @@ class Shoe:
             self.running_count += 1
         elif card in (1,10):
             self.running_count -= 1
+
+    @property
+    def true_count(self) -> int:
+        """"""
+
+        if not self.cards:
+            return 0
+
+        decks_remaining = len(self.cards) / 52
+        count = round(self.running_count / decks_remaining)
+        return max(-5, min(5, count))
