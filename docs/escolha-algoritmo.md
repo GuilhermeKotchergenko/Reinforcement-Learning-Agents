@@ -13,21 +13,21 @@ Três características do `Blackjack-v1` definem quais algoritmos servem:
 | Característica | No Blackjack | Consequência |
 | --- | --- | --- |
 | Ações | 2 ações discretas: parar ou pedir carta | Só servem algoritmos com suporte a ações discretas |
-| Episódios | 1 a 3 jogadas por mão | Gerar experiência é barato; eficiência de amostras pesa pouco |
+| Episódios | Tipicamente 1 a 3 jogadas por mão | Gerar experiência é barato; eficiência de amostras pesa pouco |
 | Recompensa | +1, 0 ou -1 no fim da mão, com muita sorte envolvida | O algoritmo precisa aprender bem com sinal ruidoso |
 
 A observação (soma do jogador, carta do dealer, ás usável) é convertida num vetor de 45 posições para o SB3 aceitá-la.
 
 ## Por que PPO como principal
 
-O PPO aprende diretamente a política (que ação tomar em cada situação) e limita o quanto ela muda a cada atualização. Isso evita que uma sequência de mãos azaradas desfaça o que já foi aprendido.
+O PPO aprende diretamente a política que escolhe a ação em cada situação. O *clipping* na função objetivo limita o incentivo a mudanças grandes na probabilidade das ações durante cada atualização.
 
-- **Estável com recompensa ruidosa:** as atualizações pequenas seguram o aprendizado mesmo quando a sorte domina o resultado de uma mão.
+- **Estável com recompensa ruidosa:** o *clipping* ajuda a moderar as atualizações quando o retorno observado varia muito de mão para mão.
 - **Pouco sensível a hiperparâmetros:** os valores padrão do SB3 costumam funcionar, o que libera tempo para focar nas customizações do ambiente.
 - **Bem documentado:** é o algoritmo mais usado nos tutoriais da disciplina.
 - **Robusto a mudanças no ambiente:** se uma customização acrescentar ações (como double down) ou informação ao estado (como contagem de cartas), o PPO continua servindo sem ajustes.
 
-O ponto fraco é que ele descarta a experiência depois de usar, então precisa de mais mãos jogadas. No Blackjack isso custa pouco: cada mão leva de 1 a 3 jogadas.
+O ponto fraco é que ele descarta a experiência depois de usar, então precisa de mais mãos jogadas. No Blackjack, o custo por mão é baixo porque os episódios são geralmente curtos.
 
 ## Por que DQN como comparação
 
