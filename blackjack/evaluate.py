@@ -481,7 +481,7 @@ def save_policy_table(
 
     extra_columns = {
         "double_down": ["can_double"],
-        "card_counting": ["true_count"],
+        "card_counting": ["true_count_index"],
         "casino": ["can_double", "true_count", "phase", "suspicion"],
         "casino_hidden": ["can_double", "true_count", "phase"],
     }
