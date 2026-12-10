@@ -414,20 +414,22 @@ A Etapa 1 mostra que contar dá lucro; não mostra que o agente consegue aprende
 | DQN | `buffer_size` | **1000000**; 50000 | Tamanho da memória de replay |
 
 **Entregas**
-1. [ ] Em `blackjack/train.py`: opção `--hp chave=valor` (repetível), repassada ao construtor do algoritmo. Em `blackjack/train.py` e `blackjack/evaluate.py`: `--tag <nome>`, acrescentada ao nome de todos os arquivos de saída (`<env>_<algo>_s<seed>_<tag>`: modelo, curva, política e avaliação) para não sobrescrever a execução padrão; o arquivo de avaliação ganha a coluna `tag`.
-2. [ ] `blackjack/tune.py`: roda a lista acima (treino + avaliação), um processo por treino, `--jobs` de cada vez (padrão: número de CPUs; ver Convenções, Velocidade). Quando todos terminam, o processo principal lê os arquivos de `results/eval/` e grava `results/tuning.csv` com `algo, hp, value, seed, mean_return`.
-3. [ ] `docs/hiperparametros.md`: tabela com média ± desvio por valor, o valor escolhido e **o motivo** em uma frase cada. Conferir os padrões na versão instalada do SB3 antes de escrever a tabela.
-4. [ ] Checagem de exploração, em `docs/hiperparametros.md`, seção "Exploração": para o melhor DQN e o melhor PPO, a porcentagem de estados alcançáveis em que a ação coincide com `basic_strategy_action`, separada em "com ás usável" e "sem ás usável". Concordância bem menor nos estados com ás usável (mais raros) indica exploração insuficiente.
-5. [ ] `tests/test_tune.py`: `--hp gamma=1.0 --tag g1` treina 1000 passos e gera um `.zip` com a tag no nome.
+1. [x] Em `blackjack/train.py`: opção `--hp chave=valor` (repetível), repassada ao construtor do algoritmo. Em `blackjack/train.py` e `blackjack/evaluate.py`: `--tag <nome>`, acrescentada ao nome de todos os arquivos de saída (`<env>_<algo>_s<seed>_<tag>`: modelo, curva, política e avaliação) para não sobrescrever a execução padrão; o arquivo de avaliação ganha a coluna `tag`.
+2. [x] `blackjack/tune.py`: roda a lista acima (treino + avaliação), um processo por treino, `--jobs` de cada vez (padrão: número de CPUs; ver Convenções, Velocidade). Quando todos terminam, o processo principal lê os arquivos de `results/eval/` e grava `results/tuning.csv` com `algo, hp, value, seed, mean_return`.
+3. [x] `docs/hiperparametros.md`: tabela com média ± desvio por valor, o valor escolhido e **o motivo** em uma frase cada. Conferir os padrões na versão instalada do SB3 antes de escrever a tabela.
+4. [x] Checagem de exploração, em `docs/hiperparametros.md`, seção "Exploração": para o melhor DQN e o melhor PPO, a porcentagem de estados alcançáveis em que a ação coincide com `basic_strategy_action`, separada em "com ás usável" e "sem ás usável". Concordância bem menor nos estados com ás usável (mais raros) indica exploração insuficiente.
+5. [x] `tests/test_tune.py`: `--hp gamma=1.0 --tag g1` treina 1000 passos e gera um `.zip` com a tag no nome.
 
 **Confirmação no ambiente customizado:** o enunciado pede o ajuste do agente no ambiente customizado. Depois de escolher os valores no `original`, rodar a configuração padrão e a escolhida, com 3 seeds, no ambiente customizado principal (`double_down`, ou o primeiro que estiver na `main`). Se a escolhida não for melhor lá, registrar e manter a padrão nesse ambiente. Entra em `results/tuning.csv` (coluna `env`) e numa seção "Ambiente customizado" de `docs/hiperparametros.md`.
+
+**O que foi feito (10/12/2026):** a escolhida no `original` foi a padrão em tudo, então não havia escolhida para confirmar. No `double_down`, a padrão foi comparada com uma alternativa explícita por algoritmo (`tune.py confirm --ppo-alt ent_coef=0.01 --dqn-alt target_update_interval=500`), com 3 seeds. O `ent_coef=0,01` foi melhor no PPO (+0,31 p.p., p = 0,0003); o DQN ficou com a padrão. Detalhes em `docs/hiperparametros.md`.
 
 **Fora do escopo:** Optuna ou busca automática; repetir a busca inteira em cada ambiente customizado.
 
 **Verificação**
-- [ ] O `pytest` passa.
-- [ ] `results/tuning.csv` tem 3 seeds para cada configuração: a padrão mais uma por valor alternativo da tabela acima (PPO: 4 configurações × 3 = 12 linhas; DQN: 7 configurações × 3 = 21 linhas).
-- [ ] `docs/hiperparametros.md` tem, para cada hiperparâmetro: média ± desvio por valor, valor escolhido, motivo; a seção "Exploração" com as quatro porcentagens; e a seção "Ambiente customizado" com padrão contra escolhida (2 algoritmos × 2 configurações × 3 seeds = 12 linhas a mais no CSV).
+- [x] O `pytest` passa.
+- [x] `results/tuning.csv` tem 3 seeds para cada configuração: a padrão mais uma por valor alternativo da tabela acima (PPO: 4 configurações × 3 = 12 linhas; DQN: 7 configurações × 3 = 21 linhas).
+- [x] `docs/hiperparametros.md` tem, para cada hiperparâmetro: média ± desvio por valor, valor escolhido, motivo; a seção "Exploração" com as quatro porcentagens; e a seção "Ambiente customizado" com padrão contra alternativa explícita, já que a escolhida foi a padrão (2 algoritmos × 2 configurações × 3 seeds = 12 linhas a mais no CSV).
 
 **Pronto quando:** as três verificações acima valem.
 
@@ -474,7 +476,7 @@ Só começa depois que a Tarefa 0 e os ambientes escolhidos estiverem revisados 
 
 ### Etapa 1 — Rodar tudo
 
-**Entregável:** `blackjack/run_all.py`, que treina e avalia 5 seeds × {PPO, DQN} × todos os ambientes de `ENVS` (opção `--envs` para escolher), pulando o que já tem modelo salvo. Roda um processo por treino, `--jobs` de cada vez (padrão: número de CPUs; ver Convenções, Velocidade). Avalia também `--policy basic` e, onde existir, `--policy optimal`.
+**Entregável:** `blackjack/run_all.py`, que treina e avalia 5 seeds × {PPO, DQN} × todos os ambientes de `ENVS` (opção `--envs` para escolher), pulando o que já tem modelo salvo. Roda um processo por treino, `--jobs` de cada vez (padrão: número de CPUs; ver Convenções, Velocidade). Avalia também `--policy basic` e, onde existir, `--policy optimal`. No `double_down`, o PPO treina com os padrões e também com `ent_coef=0.01` (resultado da Tarefa G), numa execução com tag própria, para separar o efeito do ambiente do efeito do hiperparâmetro.
 
 **Verificação**
 - [ ] `tests/test_run_all.py`: com `--envs original --seeds 2 --timesteps 1000`, gera 4 modelos e 4 arquivos de agente em `results/eval/`, tanto com `--jobs 1` quanto com `--jobs 4`; rodar de novo não treina nada.

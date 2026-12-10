@@ -13,6 +13,37 @@ import numpy as np
 import torch
 import csv
 import argparse
+import re
+
+
+TAG_PATTERN = re.compile(r"[A-Za-z0-9.\-]+")
+
+
+def make_run_name(
+        env_name: str,
+        algo_name: str,
+        seed: int,
+        tag: str | None = None,
+) -> str:
+    """Nome de uma execução, usado em todos os ficheiros de resultados.
+
+    Sem tag: `<env>_<algo>_s<seed>`. Com tag: `<env>_<algo>_s<seed>_<tag>`, para que
+    execuções com outros hiperparâmetros não sobrescrevam a execução padrão.
+
+    Raises:
+        ValueError: Se a tag tiver caracteres fora de letras, dígitos, "." e "-".
+    """
+
+    run_name = f"{env_name}_{algo_name}_s{seed}"
+
+    if tag is None:
+        return run_name
+
+    # Sem "_" nem "/": o "_" separa os campos do nome e o "/" criaria pastas.
+    if not TAG_PATTERN.fullmatch(tag):
+        raise ValueError(f"Invalid tag {tag!r}: use only letters, digits, '.' and '-'")
+
+    return f"{run_name}_{tag}"
 
 
 def play_episodes(
@@ -217,6 +248,7 @@ def evaluate_model(
         results_dir: Path = Path("results"),
         eval_seed: int = 10000,
         stochastic: bool = False,
+        tag: str | None = None,
 ) -> tuple[dict[str, float], list[tuple[int, ...]]]:
     """Avalia um modelo previamente treinado.
 
@@ -228,6 +260,7 @@ def evaluate_model(
         results_dir (Path): Diretório dos resultados.
         eval_seed (int): Seed utilizada durante a avaliação.
         stochastic (bool): Indica se a avaliação utiliza uma política estocástica em vez de determinística.
+        tag (str | None): Tag do treino (ver make_run_name); também entra nos ficheiros da avaliação.
 
     Returns:
         tuple: Métricas de avaliação e linhas da tabela de políticas.
@@ -237,7 +270,7 @@ def evaluate_model(
 
     torch.set_num_threads(1)
 
-    run_name = f"{env_name}_{algo_name}_s{seed}"
+    run_name = make_run_name(env_name, algo_name, seed, tag)
 
     model_path = results_dir / "models" / f"{run_name}.zip"
 
@@ -284,6 +317,7 @@ def evaluate_model(
             results_dir=results_dir,
             eval_seed=eval_seed,
             stochastic=stochastic,
+            tag=tag,
         )
 
         save_policy_table(
@@ -292,6 +326,7 @@ def evaluate_model(
             seed=seed,
             rows=rows,
             results_dir=results_dir,
+            tag=tag,
         )
 
         return metrics, rows
@@ -362,6 +397,7 @@ def save_evaluation_results(
         results_dir: Path = Path("results"),
         eval_seed: int = 10000,
         stochastic: bool = False,
+        tag: str | None = None,
 ) -> Path:
     """Guarda os resultados de uma avaliação num ficheiro CSV.
 
@@ -374,6 +410,7 @@ def save_evaluation_results(
         results_dir (Path): Diretório dos resultados.
         eval_seed (int): Seed de avaliação, guardada para se saber que mãos foram jogadas.
         stochastic (bool): Acrescenta o sufixo "_stochastic" ao nome do CSV se for True.
+        tag (str | None): Tag do treino, no nome do ficheiro e na coluna `tag` (vazia sem tag).
 
     Returns:
         Path: Caminho do ficheiro CSV criado.
@@ -385,7 +422,7 @@ def save_evaluation_results(
     if algo_name == "basic":
         run_name = f"{env_name}_basic"
     else:
-        run_name = f"{env_name}_{algo_name}_s{seed}"
+        run_name = make_run_name(env_name, algo_name, seed, tag)
 
     if stochastic:
         file_path = eval_dir / f"{run_name}_stochastic.csv"
@@ -398,6 +435,7 @@ def save_evaluation_results(
         'seed': seed,
         'episodes': episodes,
         'eval_seed': eval_seed,
+        'tag': tag or "",
         **metrics,
     }
 
@@ -416,6 +454,7 @@ def save_policy_table(
         seed: int,
         rows: list[tuple[int, ...]],
         results_dir: Path = Path("results"),
+        tag: str | None = None,
 ) -> Path:
     """Guarda a tabela de políticas num ficheiro CSV.
 
@@ -425,6 +464,7 @@ def save_policy_table(
         seed (int): Seed utilizada no treino.
         rows (list[tuple[int, ...]]): Estados e respetivas ações.
         results_dir (Path): Diretório dos resultados.
+        tag (str | None): Tag do treino, acrescentada ao nome do ficheiro.
 
     Returns:
         Path: Caminho do ficheiro CSV criado.
@@ -433,7 +473,7 @@ def save_policy_table(
     policies_dir = results_dir / "policies"
     policies_dir.mkdir(parents=True, exist_ok=True)
 
-    run_name = f"{env_name}_{algo_name}_s{seed}"
+    run_name = make_run_name(env_name, algo_name, seed, tag)
 
     file_path = policies_dir / f"{run_name}.csv"
 
@@ -484,6 +524,7 @@ def main() -> None:
     parser.add_argument("--episodes", type=int, default=100000)
     parser.add_argument("--eval-seed", type=int, default=10000)
     parser.add_argument("--stochastic", action="store_true")
+    parser.add_argument("--tag", default=None, help="tag do treino a avaliar (ver train.py --tag)")
 
     args = parser.parse_args()
 
@@ -493,6 +534,9 @@ def main() -> None:
     if args.policy == "basic":
         if args.stochastic:
             parser.error("Basic strategy does not support --stochastic.")
+
+        if args.tag is not None:
+            parser.error("Basic strategy does not support --tag.")
 
         try:
             metrics = evaluate_basic(
@@ -511,6 +555,7 @@ def main() -> None:
             episodes=args.episodes,
             eval_seed=args.eval_seed,
             stochastic=args.stochastic,
+            tag=args.tag,
         )
 
     print(metrics)

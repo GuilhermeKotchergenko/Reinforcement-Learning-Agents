@@ -11,13 +11,56 @@ from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.callbacks import BaseCallback
 
 from blackjack.envs import ENVS
-from blackjack.evaluate import build_policy_table, play_episodes, calculate_metrics
+from blackjack.evaluate import build_policy_table, play_episodes, calculate_metrics, make_run_name
 
 
 ALGORITHMS = {
     "ppo": PPO,
     "dqn": DQN
 }
+
+
+def parse_hp_value(text: str) -> int | float | bool | str:
+    """Converte o valor de `--hp chave=valor` no tipo certo.
+
+    "10000" -> int, "1e-3" e "1.0" -> float, "true"/"false" -> bool; o resto fica texto.
+    """
+
+    lowered = text.lower()
+    if lowered in ("true", "false"):
+        return lowered == "true"
+
+    for convert in (int, float):
+        try:
+            return convert(text)
+        except ValueError:
+            pass
+
+    return text
+
+
+def parse_hp(items: list[str] | None) -> dict[str, int | float | bool | str]:
+    """Converte a lista de `--hp chave=valor` num dicionário para o construtor do algoritmo.
+
+    Raises:
+        ValueError: Se um item não tiver a forma chave=valor ou repetir uma chave.
+    """
+
+    hyperparams = {}
+
+    for item in items or []:
+        key, sep, value = item.partition("=")
+        key, value = key.strip(), value.strip()
+
+        if not sep or not key or not value:
+            raise ValueError(f"Invalid --hp {item!r}: expected key=value")
+
+        if key in hyperparams:
+            raise ValueError(f"Repeated --hp key {key!r}")
+
+        hyperparams[key] = parse_hp_value(value)
+
+    return hyperparams
 
 
 class LearningCurveCallback(BaseCallback):
@@ -103,6 +146,8 @@ def train(
     n_envs: int = 1,
     eval_freq: int = 10000,
     eval_episodes: int = 10000,
+    hyperparams: dict | None = None,
+    tag: str | None = None,
 ) -> Path:
     """Treina um agente de Blackjack e guarda o modelo treinado.
 
@@ -115,6 +160,10 @@ def train(
             n_envs (int): Número de ambientes utilizados durante o treino.
             eval_freq (int): Intervalo de passos entre avaliações.
             eval_episodes (int): Número de episódios por avaliação.
+            hyperparams (dict | None): Hiperparâmetros passados ao construtor do algoritmo
+                (Tarefa G); os que faltam ficam nos padrões do SB3.
+            tag (str | None): Acrescentada ao nome de todos os ficheiros de saída, para não
+                sobrescrever a execução padrão.
 
         Returns:
             Path: Caminho para o ficheiro do modelo treinado.
@@ -144,7 +193,7 @@ def train(
         raise ValueError("eval_episodes must be at least 1")
 
     # Identifica cada experiência pelo ambiente, algoritmo e seed.
-    run_name = f"{env_name}_{algo_name}_s{seed}"
+    run_name = make_run_name(env_name, algo_name, seed, tag)
     curve_path = results_dir / "curves" / f"{run_name}.csv"
 
     monitor_dir = results_dir / "monitor"
@@ -187,6 +236,9 @@ def train(
         # Mantém um total de 2048 passos por iteração do PPO, independentemente do número de ambientes utilizados.
         if algo_name == "ppo":
             model_kwargs["n_steps"] = 2048 // n_envs
+
+        # Hiperparâmetros pedidos com --hp (Tarefa G); um nome inválido dá erro no construtor do SB3.
+        model_kwargs.update(hyperparams or {})
 
         # Utiliza os hiperparâmetros predefinidos do SB3.
         model = algorithm(
@@ -241,8 +293,21 @@ def main() -> None:
     parser.add_argument("--n-envs", type=int, default=1)
     parser.add_argument("--eval-freq", type=int, default=10000)
     parser.add_argument("--eval-episodes", type=int, default=10000)
+    parser.add_argument(
+        "--hp",
+        action="append",
+        metavar="KEY=VALUE",
+        help="hiperparâmetro do algoritmo (repetível), ex.: --hp gamma=1.0 --hp learning_rate=1e-3",
+    )
+    parser.add_argument("--tag", default=None, help="acrescentada ao nome de todos os ficheiros de saída")
 
     args = parser.parse_args()
+
+    try:
+        hyperparams = parse_hp(args.hp)
+        make_run_name(args.env, args.algo, args.seed, args.tag)
+    except ValueError as error:
+        parser.error(str(error))
 
     train(
         env_name=args.env,
@@ -252,6 +317,8 @@ def main() -> None:
         n_envs=args.n_envs,
         eval_freq=args.eval_freq,
         eval_episodes=args.eval_episodes,
+        hyperparams=hyperparams,
+        tag=args.tag,
     )
 
 if __name__ == "__main__":

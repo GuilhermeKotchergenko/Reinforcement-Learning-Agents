@@ -1,0 +1,568 @@
+"""Ajuste de hiperparâmetros (Tarefa G): um hiperparâmetro de cada vez em torno do padrão do SB3.
+
+Comandos:
+    grid       treina e avalia a grelha (padrão + uma configuração por valor alternativo)
+    confirm    compara a configuração padrão com a escolhida noutro ambiente (ex.: double_down)
+    report     tabela média ± desvio por valor, com o p-valor de Welch contra o padrão
+    agreement  concordância da política com a basic strategy nos estados alcançáveis
+    curves     retorno da curva de aprendizagem em alguns pontos do treino, média das seeds
+
+Exemplos:
+    .venv/bin/python -m blackjack.tune grid --jobs 8
+    .venv/bin/python -m blackjack.tune confirm --env double_down --ppo-hp gamma=1.0
+    .venv/bin/python -m blackjack.tune confirm --env double_down --ppo-alt ent_coef=0.01
+    .venv/bin/python -m blackjack.tune report
+    .venv/bin/python -m blackjack.tune agreement
+    .venv/bin/python -m blackjack.tune curves --points 20000 50000 100000 200000
+"""
+
+import argparse
+import csv
+import math
+import multiprocessing
+import os
+import sys
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import dataclass
+from pathlib import Path
+
+from blackjack.basic_strategy import basic_strategy_action
+from blackjack.envs import ENVS
+from blackjack.evaluate import make_run_name
+
+# Um hiperparâmetro de cada vez: (nome, valor alternativo). O padrão do SB3 2.9.2 está em DEFAULTS.
+GRID = {
+    "ppo": [
+        ("gamma", 1.0),
+        ("learning_rate", 1e-3),
+        ("ent_coef", 0.01),
+    ],
+    "dqn": [
+        ("gamma", 1.0),
+        ("learning_rate", 1e-3),
+        ("exploration_fraction", 0.5),
+        ("exploration_final_eps", 0.01),
+        ("target_update_interval", 500),
+        ("buffer_size", 50000),
+    ],
+}
+
+DEFAULTS = {
+    "ppo": {"gamma": 0.99, "learning_rate": 3e-4, "ent_coef": 0.0},
+    "dqn": {
+        "gamma": 0.99,
+        "learning_rate": 1e-4,
+        "exploration_fraction": 0.1,
+        "exploration_final_eps": 0.05,
+        "target_update_interval": 10000,
+        "buffer_size": 1000000,
+    },
+}
+
+TUNING_COLUMNS = ["env", "algo", "hp", "value", "seed", "mean_return"]
+TAG_PREFIX = "tune"
+
+
+@dataclass(frozen=True)
+class Run:
+    """Um treino do ajuste: ambiente, algoritmo, seed e os hiperparâmetros que mudam."""
+
+    env: str
+    algo: str
+    seed: int
+    hp: str  # "default", o nome do hiperparâmetro, ou "chosen"
+    value: str  # valor alternativo em texto; vazio no padrão; "k=v;k=v" no escolhido
+    hyperparams: tuple[tuple[str, object], ...] = ()
+
+    @property
+    def tag(self) -> str:
+        if self.hp in ("default", "chosen"):
+            return f"{TAG_PREFIX}-{self.hp}"
+        # A tag não aceita "_" (separa os campos do nome): learning_rate -> learning-rate.
+        return f"{TAG_PREFIX}-{self.hp.replace('_', '-')}-{self.value}"
+
+    @property
+    def run_name(self) -> str:
+        return make_run_name(self.env, self.algo, self.seed, self.tag)
+
+
+def grid_runs(env: str = "original", algos=("ppo", "dqn"), seeds: int = 3) -> list[Run]:
+    """Configuração padrão mais uma por valor alternativo de GRID, para cada seed."""
+
+    runs = []
+    for algo in algos:
+        configs = [("default", "", ())] + [
+            (hp, str(value), ((hp, value),)) for hp, value in GRID[algo]
+        ]
+        for hp, value, hyperparams in configs:
+            for seed in range(seeds):
+                runs.append(Run(env, algo, seed, hp, value, hyperparams))
+    return runs
+
+
+def confirm_runs(
+    env: str,
+    chosen: dict[str, dict],
+    seeds: int = 3,
+    alternatives: dict[str, dict] | None = None,
+) -> list[Run]:
+    """Padrão contra a configuração escolhida no `original`, noutro ambiente.
+
+    Um algoritmo sem nenhum valor escolhido fora do padrão não tem o que confirmar e fica de fora.
+    `alternatives` acrescenta valores explícitos, cada um comparado sozinho com o padrão (como na
+    grelha): serve quando a escolhida é a própria configuração padrão.
+    """
+
+    runs = []
+    for algo, hyperparams in chosen.items():
+        if not hyperparams:
+            continue
+        value = ";".join(f"{k}={v}" for k, v in hyperparams.items())
+        for seed in range(seeds):
+            runs.append(Run(env, algo, seed, "default", ""))
+            runs.append(Run(env, algo, seed, "chosen", value, tuple(hyperparams.items())))
+    for algo, hyperparams in (alternatives or {}).items():
+        for hp, value in hyperparams.items():
+            for seed in range(seeds):
+                runs.append(Run(env, algo, seed, "default", ""))
+                runs.append(Run(env, algo, seed, hp, str(value), ((hp, value),)))
+    # O padrão de cada algoritmo e seed só se treina uma vez.
+    return list(dict.fromkeys(runs))
+
+
+# ------------------------------------------------------------------ execução
+
+
+def eval_path(results_dir: Path, run: Run) -> Path:
+    return results_dir / "eval" / f"{run.run_name}.csv"
+
+
+def read_eval(results_dir: Path, run: Run) -> dict | None:
+    path = eval_path(results_dir, run)
+    if not path.exists():
+        return None
+    with path.open(encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+    return rows[0] if rows else None
+
+
+def is_done(results_dir: Path, run: Run, episodes: int) -> bool:
+    """Já treinado e avaliado com o mesmo número de mãos (permite retomar um ajuste interrompido)."""
+
+    row = read_eval(results_dir, run)
+    return row is not None and int(row["episodes"]) == episodes
+
+
+def run_one(run: Run, timesteps: int, episodes: int, results_dir: Path, log_dir: Path) -> str:
+    """Treina e avalia uma execução. Corre num processo próprio, com a saída no seu log."""
+
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log = open(log_dir / f"{run.run_name}.log", "w", encoding="utf-8")
+    # Redireciona os descritores do processo (não só o sys.stdout), para apanhar tudo o que o SB3 e o torch escrevem.
+    os.dup2(log.fileno(), sys.stdout.fileno())
+    os.dup2(log.fileno(), sys.stderr.fileno())
+
+    from blackjack.evaluate import evaluate_model
+    from blackjack.train import train
+
+    hyperparams = dict(run.hyperparams)
+    print(f"{run.run_name}: hyperparams={hyperparams} timesteps={timesteps} episodes={episodes}", flush=True)
+    train(run.env, run.algo, run.seed, timesteps, results_dir=results_dir, hyperparams=hyperparams, tag=run.tag)
+    metrics, _ = evaluate_model(run.env, run.algo, run.seed, episodes, results_dir=results_dir, tag=run.tag)
+    print(f"mean_return={metrics['mean_return']:.5f}", flush=True)
+    sys.stdout.flush()
+    return run.run_name
+
+
+def run_all(
+    runs: list[Run],
+    timesteps: int,
+    episodes: int,
+    jobs: int,
+    results_dir: Path,
+    log_dir: Path,
+) -> list[Run]:
+    """Corre as execuções em paralelo, `jobs` de cada vez, e devolve as que falharam."""
+
+    pending = [run for run in runs if not is_done(results_dir, run, episodes)]
+    skipped = len(runs) - len(pending)
+    print(f"{len(runs)} treinos: {skipped} já feitos, {len(pending)} a correr com {jobs} em paralelo", flush=True)
+
+    failed = []
+    if not pending:
+        return failed
+
+    start = time.time()
+    # spawn e max_tasks_per_child=1: um processo novo por treino, sem herdar o estado do torch do processo principal.
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=jobs, mp_context=context, max_tasks_per_child=1) as pool:
+        futures = {
+            pool.submit(run_one, run, timesteps, episodes, results_dir, log_dir): run for run in pending
+        }
+        for done, future in enumerate(as_completed(futures), start=1):
+            run = futures[future]
+            elapsed = time.time() - start
+            eta = elapsed / done * (len(pending) - done)
+            try:
+                future.result()
+                row = read_eval(results_dir, run)
+                status = f"mean_return={float(row['mean_return']):+.4f}"
+            except Exception as error:  # um treino que falha não para os outros
+                failed.append(run)
+                status = f"FALHOU: {error!r} (ver {log_dir / (run.run_name + '.log')})"
+            print(
+                f"[{done}/{len(pending)}] {run.run_name} {status} | "
+                f"{elapsed / 60:.1f} min, faltam ~{eta / 60:.0f} min",
+                flush=True,
+            )
+    return failed
+
+
+def update_tuning_csv(results_dir: Path, runs: list[Run]) -> Path:
+    """Grava `results/tuning.csv` a partir dos ficheiros de `results/eval/` das execuções dadas.
+
+    Só o processo principal escreve, depois de todos os treinos acabarem. Linhas de chamadas
+    anteriores (ex.: o grid, ao correr o confirm) ficam; uma execução repetida substitui a sua linha.
+    """
+
+    path = results_dir / "tuning.csv"
+    rows = {}
+    if path.exists():
+        with path.open(encoding="utf-8") as file:
+            for row in csv.DictReader(file):
+                rows[(row["env"], row["algo"], row["hp"], row["value"], row["seed"])] = row
+
+    for run in runs:
+        evaluation = read_eval(results_dir, run)
+        if evaluation is None:
+            continue
+        key = (run.env, run.algo, run.hp, run.value, str(run.seed))
+        rows[key] = dict(zip(TUNING_COLUMNS, [*key, evaluation["mean_return"]]))
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=TUNING_COLUMNS)
+        writer.writeheader()
+        writer.writerows(sorted(rows.values(), key=lambda r: (r["env"], r["algo"], r["hp"] != "default", r["hp"], r["value"], int(r["seed"]))))
+    return path
+
+
+# ------------------------------------------------------------------ estatística
+
+
+def _beta_continued_fraction(a: float, b: float, x: float) -> float:
+    """Fração contínua da função beta incompleta (método de Lentz)."""
+
+    tiny = 1e-300
+    c, d = 1.0, 1.0 - (a + b) * x / (a + 1.0)
+    d = 1.0 / (d if abs(d) > tiny else tiny)
+    result = d
+    for m in range(1, 300):
+        for numerator in (
+            m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m)),
+            -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1)),
+        ):
+            d = 1.0 + numerator * d
+            d = 1.0 / (d if abs(d) > tiny else tiny)
+            c = 1.0 + numerator / c
+            c = c if abs(c) > tiny else tiny
+            result *= d * c
+        if abs(d * c - 1.0) < 1e-14:
+            break
+    return result
+
+
+def regularized_incomplete_beta(a: float, b: float, x: float) -> float:
+    """I_x(a, b), usada para a cauda da distribuição t de Student (o scipy não está nas dependências)."""
+
+    if x <= 0:
+        return 0.0
+    if x >= 1:
+        return 1.0
+    log_front = math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log1p(-x)
+    if x < (a + 1) / (a + b + 2):
+        return math.exp(log_front) * _beta_continued_fraction(a, b, x) / a
+    return 1.0 - math.exp(log_front) * _beta_continued_fraction(b, a, 1 - x) / b
+
+
+def mean_std(values: list[float]) -> tuple[float, float]:
+    """Média e desvio-padrão amostral (n - 1)."""
+
+    mean = sum(values) / len(values)
+    if len(values) < 2:
+        return mean, float("nan")
+    return mean, math.sqrt(sum((v - mean) ** 2 for v in values) / (len(values) - 1))
+
+
+def welch_t_test(a: list[float], b: list[float]) -> tuple[float, float, float]:
+    """Teste t de Welch (bilateral) entre duas amostras, ex.: médias por seed de duas configurações.
+
+    Returns:
+        (t, graus de liberdade, p-valor), com t > 0 quando `b` tem média maior que `a`.
+    """
+
+    if len(a) < 2 or len(b) < 2:
+        return float("nan"), float("nan"), float("nan")  # sem variância não há teste
+
+    mean_a, std_a = mean_std(a)
+    mean_b, std_b = mean_std(b)
+    var_a, var_b = std_a**2 / len(a), std_b**2 / len(b)
+    se2 = var_a + var_b
+    if se2 == 0:
+        return float("nan"), float("nan"), 1.0 if mean_a == mean_b else 0.0
+    t = (mean_b - mean_a) / math.sqrt(se2)
+    df = se2**2 / (var_a**2 / (len(a) - 1) + var_b**2 / (len(b) - 1))
+    p = regularized_incomplete_beta(df / 2, 0.5, df / (df + t * t))
+    return t, df, p
+
+
+# ------------------------------------------------------------------ relatórios
+
+
+def read_tuning(results_dir: Path) -> list[dict]:
+    path = results_dir / "tuning.csv"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} não existe: corra primeiro o comando grid")
+    with path.open(encoding="utf-8") as file:
+        return list(csv.DictReader(file))
+
+
+def group_returns(rows: list[dict], env: str) -> dict[tuple[str, str, str], list[float]]:
+    """(algo, hp, value) -> lista de mean_return, uma por seed."""
+
+    groups: dict[tuple[str, str, str], list[float]] = {}
+    for row in rows:
+        if row["env"] == env:
+            groups.setdefault((row["algo"], row["hp"], row["value"]), []).append(float(row["mean_return"]))
+    return groups
+
+
+def report(results_dir: Path, env: str, alpha: float = 0.05) -> str:
+    """Tabela em markdown: média ± desvio por configuração, diferença e p-valor contra o padrão.
+
+    Critério (decidido para a Tarefa G): fica o padrão, a menos que a alternativa seja melhor
+    com p < alpha no t de Welch sobre as médias por seed.
+    """
+
+    groups = group_returns(read_tuning(results_dir), env)
+    lines = [
+        f"Ambiente: {env}. Média ± desvio-padrão entre seeds do mean_return (avaliação determinística).",
+        "",
+        "| Algoritmo | Hiperparâmetro | Valor | Seeds | Média ± desvio | Dif. vs padrão (p.p.) | p (Welch) | Decisão |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for algo in ("ppo", "dqn"):
+        default = groups.get((algo, "default", ""))
+        if not default:
+            continue
+        mean, std = mean_std(default)
+        lines.append(f"| {algo.upper()} | (padrão) | | {len(default)} | {mean:+.4f} ± {std:.4f} | | | |")
+        for (group_algo, hp, value), returns in sorted(groups.items()):
+            if group_algo != algo or hp == "default":
+                continue
+            alt_mean, alt_std = mean_std(returns)
+            _, _, p = welch_t_test(default, returns)
+            better = alt_mean > mean and p < alpha
+            decision = "mudar" if better else "manter padrão"
+            label = f"{hp} (padrão {DEFAULTS[algo].get(hp)})" if hp in DEFAULTS[algo] else hp
+            lines.append(
+                f"| {algo.upper()} | {label} | {value} | {len(returns)} | {alt_mean:+.4f} ± {alt_std:.4f} | "
+                f"{(alt_mean - mean) * 100:+.2f} | {p:.3f} | {decision} |"
+            )
+    return "\n".join(lines)
+
+
+def reachable_states():
+    """Os 280 estados em que o jogador decide: soma dura 4–21 e soma com ás usável 12–21, × 10 cartas do dealer."""
+
+    for usable_ace, sums in ((0, range(4, 22)), (1, range(12, 22))):
+        for player_sum in sums:
+            for dealer_card in range(1, 11):
+                yield player_sum, dealer_card, usable_ace
+
+
+def basic_strategy_agreement(policy_csv: Path) -> dict[int, float]:
+    """Fração dos estados alcançáveis em que a política coincide com a basic strategy, por ás usável."""
+
+    with policy_csv.open(encoding="utf-8") as file:
+        actions = {
+            (int(r["player_sum"]), int(r["dealer_card"]), int(r["usable_ace"])): int(r["action"])
+            for r in csv.DictReader(file)
+        }
+    agree = {0: [], 1: []}
+    for state in reachable_states():
+        agree[state[2]].append(actions[state] == basic_strategy_action(*state))
+    return {ace: sum(hits) / len(hits) for ace, hits in agree.items()}
+
+
+def agreement(results_dir: Path, env: str = "original") -> str:
+    """Concordância com a basic strategy, média das seeds, para o padrão e a melhor configuração de cada algoritmo."""
+
+    groups = group_returns(read_tuning(results_dir), env)
+    lines = [
+        "| Algoritmo | Configuração | Média do retorno | Concordância sem ás usável | Concordância com ás usável |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for algo in ("ppo", "dqn"):
+        configs = {key: values for key, values in groups.items() if key[0] == algo}
+        if not configs:
+            continue
+        best = max(configs, key=lambda key: mean_std(configs[key])[0])
+        for label, key in (("padrão", (algo, "default", "")), ("melhor", best)):
+            if key not in configs:
+                continue
+            _, hp, value = key
+            run_hp = (hp, value)
+            fractions = {0: [], 1: []}
+            seeds = [int(r["seed"]) for r in read_tuning(results_dir)
+                     if (r["env"], r["algo"], r["hp"], r["value"]) == (env, *key)]
+            for seed in seeds:
+                run = Run(env, algo, seed, *run_hp)
+                result = basic_strategy_agreement(results_dir / "policies" / f"{run.run_name}.csv")
+                for ace in (0, 1):
+                    fractions[ace].append(result[ace])
+            name = "padrão" if hp == "default" else f"{hp}={value}"
+            lines.append(
+                f"| {algo.upper()} | {label}: {name} | {mean_std(configs[key])[0]:+.4f} | "
+                f"{100 * mean_std(fractions[0])[0]:.1f}% | {100 * mean_std(fractions[1])[0]:.1f}% |"
+            )
+    return "\n".join(lines)
+
+
+def curve_value_at(curve_csv: Path, timesteps: int) -> float | None:
+    """Retorno da curva no último ponto avaliado até `timesteps` passos (None se não houver nenhum)."""
+
+    value = None
+    with curve_csv.open(encoding="utf-8") as file:
+        for row in csv.DictReader(file):
+            if int(row["timesteps"]) <= timesteps:
+                value = float(row["mean_return"])
+    return value
+
+
+def curves(results_dir: Path, env: str, points: list[int]) -> str:
+    """Tabela em markdown: retorno da curva de aprendizagem em cada ponto, média ± desvio das seeds.
+
+    A curva é a avaliação periódica do train.py (10 mil mãos por ponto, política determinística),
+    por isso cada ponto tem um erro padrão de ~1 p.p. por seed: só diferenças grandes contam.
+    """
+
+    rows = [r for r in read_tuning(results_dir) if r["env"] == env]
+    configs: dict[tuple[str, str, str], list[int]] = {}
+    for row in rows:
+        configs.setdefault((row["algo"], row["hp"], row["value"]), []).append(int(row["seed"]))
+
+    header = " | ".join(f"{point // 1000}k" for point in points)
+    lines = [
+        f"Ambiente: {env}. Retorno da curva de aprendizagem (média ± desvio das seeds) em cada número de passos.",
+        "",
+        f"| Algoritmo | Configuração | {header} |",
+        "| --- | --- | " + " | ".join("---" for _ in points) + " |",
+    ]
+    order = sorted(configs, key=lambda key: (key[0] != "ppo", key[1] != "default", key[1], key[2]))
+    for algo, hp, value in order:
+        cells = []
+        for point in points:
+            values = []
+            for seed in sorted(configs[(algo, hp, value)]):
+                run = Run(env, algo, seed, hp, value)
+                path = results_dir / "curves" / f"{run.run_name}.csv"
+                if path.exists():
+                    v = curve_value_at(path, point)
+                    if v is not None:
+                        values.append(v)
+            if values:
+                mean, std = mean_std(values)
+                cells.append(f"{mean:+.4f} ± {std:.4f}" if len(values) > 1 else f"{mean:+.4f}")
+            else:
+                cells.append("—")
+        name = "padrão" if hp == "default" else f"{hp}={value}"
+        lines.append(f"| {algo.upper()} | {name} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ CLI
+
+
+def main(argv: list[str] | None = None) -> int:
+    from blackjack.train import parse_hp
+
+    parser = argparse.ArgumentParser(description="Ajuste de hiperparâmetros (Tarefa G).")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def add_run_args(sub):
+        sub.add_argument("--seeds", type=int, default=3, help="seeds 0..N-1 (padrão 3)")
+        sub.add_argument("--timesteps", type=int, default=200000)
+        sub.add_argument("--episodes", type=int, default=1000000, help="mãos de avaliação por modelo")
+        sub.add_argument("--jobs", type=int, default=os.cpu_count(), help="treinos em paralelo (padrão: número de CPUs)")
+        sub.add_argument("--results-dir", type=Path, default=Path("results"))
+
+    grid = commands.add_parser("grid", help="treina e avalia a grelha de GRID")
+    grid.add_argument("--env", choices=ENVS.keys(), default="original")
+    grid.add_argument("--algos", nargs="+", choices=list(GRID), default=list(GRID))
+    add_run_args(grid)
+
+    confirm = commands.add_parser("confirm", help="padrão contra escolhida noutro ambiente")
+    confirm.add_argument("--env", choices=ENVS.keys(), required=True)
+    confirm.add_argument("--ppo-hp", action="append", metavar="KEY=VALUE", help="valores escolhidos para o PPO")
+    confirm.add_argument("--dqn-hp", action="append", metavar="KEY=VALUE", help="valores escolhidos para o DQN")
+    confirm.add_argument("--ppo-alt", action="append", metavar="KEY=VALUE", help="alternativa do PPO, comparada sozinha com o padrão")
+    confirm.add_argument("--dqn-alt", action="append", metavar="KEY=VALUE", help="alternativa do DQN, comparada sozinha com o padrão")
+    add_run_args(confirm)
+
+    for name, help_text in (("report", "tabela média ± desvio e p-valor"), ("agreement", "concordância com a basic strategy")):
+        sub = commands.add_parser(name, help=help_text)
+        sub.add_argument("--env", choices=ENVS.keys(), default="original")
+        sub.add_argument("--results-dir", type=Path, default=Path("results"))
+
+    curves_parser = commands.add_parser("curves", help="retorno da curva de aprendizagem em alguns pontos")
+    curves_parser.add_argument("--env", choices=ENVS.keys(), default="original")
+    curves_parser.add_argument("--points", type=int, nargs="+", default=[20000, 50000, 100000, 200000])
+    curves_parser.add_argument("--results-dir", type=Path, default=Path("results"))
+
+    args = parser.parse_args(argv)
+
+    if args.command == "curves":
+        print(curves(args.results_dir, args.env, args.points))
+        return 0
+    if args.command == "report":
+        print(report(args.results_dir, args.env))
+        return 0
+    if args.command == "agreement":
+        print(agreement(args.results_dir, args.env))
+        return 0
+
+    if args.jobs < 1 or args.seeds < 1 or args.timesteps < 1 or args.episodes < 1:
+        parser.error("--jobs, --seeds, --timesteps e --episodes têm de ser pelo menos 1")
+
+    if args.command == "grid":
+        runs = grid_runs(args.env, args.algos, args.seeds)
+    else:
+        try:
+            chosen = {"ppo": parse_hp(args.ppo_hp), "dqn": parse_hp(args.dqn_hp)}
+            alternatives = {"ppo": parse_hp(args.ppo_alt), "dqn": parse_hp(args.dqn_alt)}
+        except ValueError as error:
+            parser.error(str(error))
+        runs = confirm_runs(args.env, chosen, args.seeds, alternatives)
+        if not runs:
+            parser.error("nada a confirmar: indique --ppo-hp, --dqn-hp, --ppo-alt ou --dqn-alt")
+
+    failed = run_all(
+        runs,
+        timesteps=args.timesteps,
+        episodes=args.episodes,
+        jobs=args.jobs,
+        results_dir=args.results_dir,
+        log_dir=args.results_dir / "logs",
+    )
+    path = update_tuning_csv(args.results_dir, runs)
+    print(f"{path} atualizado", flush=True)
+    if failed:
+        print(f"{len(failed)} treinos falharam: {[run.run_name for run in failed]}", flush=True)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
