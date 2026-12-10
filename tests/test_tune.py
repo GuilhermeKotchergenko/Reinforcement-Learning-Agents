@@ -233,3 +233,23 @@ def test_welch_needs_two_seeds_per_group():
     import math
 
     assert math.isnan(welch_t_test([1.0], [2.0, 3.0])[2])
+
+
+def test_confirm_runs_with_explicit_alternatives():
+    # Escolhida = padrão: compara-se o padrão com alternativas explícitas, uma de cada vez.
+    runs = confirm_runs(
+        "double_down", {"ppo": {}, "dqn": {}}, seeds=3,
+        alternatives={"ppo": {"ent_coef": 0.01}, "dqn": {"target_update_interval": 500}},
+    )
+    assert len(runs) == 12  # 2 algoritmos × (padrão + 1 alternativa) × 3 seeds
+    assert len({r.run_name for r in runs}) == 12
+    assert sorted({r.tag for r in runs}) == [
+        "tune-default", "tune-ent-coef-0.01", "tune-target-update-interval-500",
+    ]
+    # O mesmo nome de ficheiro que a grelha usa, por isso o report lê-o sem mudanças.
+    assert Run("double_down", "ppo", 0, "ent_coef", "0.01", (("ent_coef", 0.01),)) in runs
+
+
+def test_confirm_cli_without_anything_to_confirm_fails():
+    with pytest.raises(SystemExit):
+        tune.main(["confirm", "--env", "double_down"])

@@ -9,6 +9,7 @@ Comandos:
 Exemplos:
     .venv/bin/python -m blackjack.tune grid --jobs 8
     .venv/bin/python -m blackjack.tune confirm --env double_down --ppo-hp gamma=1.0
+    .venv/bin/python -m blackjack.tune confirm --env double_down --ppo-alt ent_coef=0.01
     .venv/bin/python -m blackjack.tune report
     .venv/bin/python -m blackjack.tune agreement
 """
@@ -98,10 +99,17 @@ def grid_runs(env: str = "original", algos=("ppo", "dqn"), seeds: int = 3) -> li
     return runs
 
 
-def confirm_runs(env: str, chosen: dict[str, dict], seeds: int = 3) -> list[Run]:
+def confirm_runs(
+    env: str,
+    chosen: dict[str, dict],
+    seeds: int = 3,
+    alternatives: dict[str, dict] | None = None,
+) -> list[Run]:
     """Padrão contra a configuração escolhida no `original`, noutro ambiente.
 
     Um algoritmo sem nenhum valor escolhido fora do padrão não tem o que confirmar e fica de fora.
+    `alternatives` acrescenta valores explícitos, cada um comparado sozinho com o padrão (como na
+    grelha): serve quando a escolhida é a própria configuração padrão.
     """
 
     runs = []
@@ -112,7 +120,13 @@ def confirm_runs(env: str, chosen: dict[str, dict], seeds: int = 3) -> list[Run]
         for seed in range(seeds):
             runs.append(Run(env, algo, seed, "default", ""))
             runs.append(Run(env, algo, seed, "chosen", value, tuple(hyperparams.items())))
-    return runs
+    for algo, hyperparams in (alternatives or {}).items():
+        for hp, value in hyperparams.items():
+            for seed in range(seeds):
+                runs.append(Run(env, algo, seed, "default", ""))
+                runs.append(Run(env, algo, seed, hp, str(value), ((hp, value),)))
+    # O padrão de cada algoritmo e seed só se treina uma vez.
+    return list(dict.fromkeys(runs))
 
 
 # ------------------------------------------------------------------ execução
@@ -439,6 +453,8 @@ def main(argv: list[str] | None = None) -> int:
     confirm.add_argument("--env", choices=ENVS.keys(), required=True)
     confirm.add_argument("--ppo-hp", action="append", metavar="KEY=VALUE", help="valores escolhidos para o PPO")
     confirm.add_argument("--dqn-hp", action="append", metavar="KEY=VALUE", help="valores escolhidos para o DQN")
+    confirm.add_argument("--ppo-alt", action="append", metavar="KEY=VALUE", help="alternativa do PPO, comparada sozinha com o padrão")
+    confirm.add_argument("--dqn-alt", action="append", metavar="KEY=VALUE", help="alternativa do DQN, comparada sozinha com o padrão")
     add_run_args(confirm)
 
     for name, help_text in (("report", "tabela média ± desvio e p-valor"), ("agreement", "concordância com a basic strategy")):
@@ -463,11 +479,12 @@ def main(argv: list[str] | None = None) -> int:
     else:
         try:
             chosen = {"ppo": parse_hp(args.ppo_hp), "dqn": parse_hp(args.dqn_hp)}
+            alternatives = {"ppo": parse_hp(args.ppo_alt), "dqn": parse_hp(args.dqn_alt)}
         except ValueError as error:
             parser.error(str(error))
-        runs = confirm_runs(args.env, chosen, args.seeds)
+        runs = confirm_runs(args.env, chosen, args.seeds, alternatives)
         if not runs:
-            parser.error("nada a confirmar: indique --ppo-hp e/ou --dqn-hp")
+            parser.error("nada a confirmar: indique --ppo-hp, --dqn-hp, --ppo-alt ou --dqn-alt")
 
     failed = run_all(
         runs,
