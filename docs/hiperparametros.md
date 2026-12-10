@@ -4,7 +4,7 @@
 
 ## Resumo
 
-Mantemos **todos os valores padrão do SB3**, no PPO e no DQN. No ambiente `original`, nenhuma alternativa foi melhor do que o padrão: no PPO, duas foram significativamente piores (`gamma=1,0` e `ent_coef=0,01`); no DQN, todas ficaram dentro do ruído e, em média, abaixo do padrão. No `double_down`, o PPO com `ent_coef=0,01` foi melhor do que o padrão (+0,31 p.p., p = 0,0003). Por isso, na Tarefa I o PPO treina no `double_down` com os dois valores.
+Mantemos **os valores padrão do SB3 em tudo, exceto no PPO no `double_down`**, onde a Tarefa I treina com `ent_coef` = 0 e 0,01. No ambiente `original`, nenhuma alternativa foi melhor do que o padrão: no PPO, duas foram significativamente piores (`gamma=1,0` e `ent_coef=0,01`); no DQN, todas ficaram dentro do ruído e, em média, abaixo do padrão. No `double_down`, o PPO com `ent_coef=0,01` foi melhor do que o padrão (+0,31 p.p., p = 0,0003). Por isso, na Tarefa I o PPO treina no `double_down` com os dois valores.
 
 ## Método
 
@@ -18,7 +18,7 @@ Mantemos **todos os valores padrão do SB3**, no PPO e no DQN. No ambiente `orig
 
 ## Resultados no ambiente `original`
 
-Média ± desvio-padrão entre as 3 seeds do retorno médio por mão. A diferença está em pontos percentuais (p.p.): −0,48 quer dizer menos 0,48 cêntimos por euro apostado.
+Média ± desvio-padrão entre as 3 seeds do retorno médio por mão. A diferença está em pontos percentuais (p.p.): −0,48 quer dizer menos 0,0048 por mão, em unidades da aposta inicial (no `double_down`, uma mão dobrada conta ×2).
 
 | Algoritmo | Hiperparâmetro | Valor | Média ± desvio | Dif. vs padrão (p.p.) | p (Welch) | Decisão |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -86,5 +86,6 @@ Comando: `python -m blackjack.tune confirm --env double_down --ppo-alt ent_coef=
 - **As alternativas do DQN são mais instáveis do que o padrão.** O desvio entre seeds vai de 0,31 a 0,64 p.p., contra 0,12 no padrão; no `double_down`, `target_update_interval=500` chega a 1,29 p.p.
 - **A causa de o PPO com `gamma=1,0` ser pior no `original` é desconhecida.** Nas tabelas de política, decide de forma diferente do padrão em 17, 13 e 7 estados (seeds 0, 1 e 2). Nenhum estado muda nas 3 seeds, e as mudanças vão nos dois sentidos. Em média, afasta-se da basic strategy em 14 estados, contra 9 no padrão. O desconto quase não devia importar em mãos de 1 a 3 jogadas, e não encontrámos um padrão que o explique.
 - **A causa de `ent_coef=0,01` ser melhor no `double_down` e pior no `original` também é desconhecida.** O número de estados em que o PPO escolhe dobrar não muda de forma consistente: 38, 36 e 43 com o padrão, contra 35, 56 e 30 com 0,01; nas duas versões dobra com somas de 9 a 11.
+- **O DQN tira menos proveito do double down do que o PPO (hipótese, não causa provada).** Face ao `original`, o PPO melhora com a nova ação (−0,0405 contra −0,0458), mas o DQN fica praticamente igual (−0,0516 contra −0,0525). Nas tabelas de política do padrão, nas primeiras decisões, o PPO dobra em 38, 36 e 43 estados (seeds 0, 1 e 2), sobretudo com somas duras de 10 e 11 e com ás e 12 a 19. O DQN dobra só em 9 e 12 estados nas seeds 0 e 2 (quase só com 11 duro), e em 74 na seed 1, incluindo com ás e 20 ou 21, onde dobrar é claramente mau. Uma hipótese é que o DQN não aprendeu bem a ação nova em 200 mil passos; as tabelas não o provam.
 - **Os p-valores comparam os modelos nas mesmas 1 milhão de mãos.** Todos os modelos são avaliados com `eval_seed` 10000. Dois modelos com a mesma política dão exatamente o mesmo resultado, e as diferenças vêm só dos estados em que decidem de forma diferente. Por isso o desvio entre seeds do PPO (0,03–0,04 p.p.) é menor do que o erro padrão de uma avaliação isolada (~0,1 p.p.). Não reavaliámos com outra seed de avaliação.
 - **Só testámos uma alternativa por hiperparâmetro**, sem combinações; possíveis interações entre hiperparâmetros não foram medidas.
