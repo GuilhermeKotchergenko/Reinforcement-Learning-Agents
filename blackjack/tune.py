@@ -399,6 +399,9 @@ def basic_strategy_agreement(policy_csv: Path) -> dict[int, float]:
 def agreement(results_dir: Path, env: str = "original") -> str:
     """Concordância com a basic strategy, média das seeds, para o padrão e a melhor configuração de cada algoritmo."""
 
+    if env != "original":
+        raise ValueError("A concordância com a estratégia básica só está definida para o ambiente original.")
+
     groups = group_returns(read_tuning(results_dir), env)
     lines = [
         "| Algoritmo | Configuração | Média do retorno | Concordância sem ás usável | Concordância com ás usável |",
@@ -513,7 +516,7 @@ def main(argv: list[str] | None = None) -> int:
 
     for name, help_text in (("report", "tabela média ± desvio e p-valor"), ("agreement", "concordância com a basic strategy")):
         sub = commands.add_parser(name, help=help_text)
-        sub.add_argument("--env", choices=ENVS.keys(), default="original")
+        sub.add_argument("--env", choices=("original",) if name == "agreement" else ENVS.keys(), default="original")
         sub.add_argument("--results-dir", type=Path, default=Path("results"))
 
     curves_parser = commands.add_parser("curves", help="retorno da curva de aprendizagem em alguns pontos")
