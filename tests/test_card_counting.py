@@ -72,13 +72,13 @@ def test_true_count_is_clipped_to_five():
 
 
 def test_needs_shuffle_after_penetration():
-    # 2 baralhos e 85%: reembaralha quando restarem menos de 15,6 cartas, ou seja, 15 ou menos.
-    shoe = Shoe(rng=np.random.default_rng(42), n_decks=2, penetration=0.85)
-    for _ in range(104 - 16):
+    # Corte a 50% para o atingir antes da reserva mínima.
+    shoe = Shoe(rng=np.random.default_rng(42), n_decks=2, penetration=0.5)
+    for _ in range(52):
         shoe.draw()
-    assert len(shoe.cards) == 16 and not shoe.needs_shuffle
+    assert len(shoe.cards) == 52 and not shoe.needs_shuffle
     shoe.draw()
-    assert len(shoe.cards) == 15 and shoe.needs_shuffle
+    assert len(shoe.cards) == 51 and shoe.needs_shuffle
 
 
 def test_shuffle_restores_cards_and_resets_count():
@@ -89,18 +89,6 @@ def test_shuffle_restores_cards_and_resets_count():
     assert len(shoe.cards) == 104
     assert shoe.running_count == 0
     assert Counter(shoe.cards) == {**{v: 8 for v in range(1, 10)}, 10: 32}
-
-
-def test_empty_shoe_reshuffles_instead_of_failing():
-    shoe = Shoe(rng=np.random.default_rng(42), n_decks=1)
-    for _ in range(52):
-        shoe.reveal(shoe.draw())
-    assert shoe.cards == [] and shoe.running_count == 0  # um baralho inteiro soma 0
-
-    shoe.running_count = 3
-    card = shoe.draw()  # sapato vazio: rebaralha um sapato novo
-    assert 1 <= card <= 10
-    assert len(shoe.cards) == 51 and shoe.running_count == 0
 
 
 # ---------------------------------------------------------------- ambiente
@@ -170,7 +158,7 @@ def test_running_count_matches_hi_lo_of_seen_cards():
     env.reset(seed=1)
     seen_before_hand = 0  # Hi-Lo das mãos anteriores, já terminadas
     hands = 0
-    while not env.shoe.needs_shuffle:
+    while True:
         # Durante a mão: cartas do jogador e só a carta aberta do dealer.
         visible = env.player + env.dealer[:1]
         assert env.shoe.running_count == seen_before_hand + sum(map(hi_lo_value, visible))
@@ -185,18 +173,20 @@ def test_running_count_matches_hi_lo_of_seen_cards():
         assert env.shoe.running_count == seen_before_hand
         assert info["true_count"] == env.shoe.true_count
         hands += 1
+        if env.shoe.needs_shuffle:
+            break
         env.reset()
     assert hands > 5
 
 
 def test_reshuffles_after_penetration_and_count_restarts():
-    env = CardCountingEnv(n_decks=2, penetration=0.85)
+    env = CardCountingEnv(n_decks=2, penetration=0.5)
     env.reset(seed=0)
     play_hand(env)
     while not env.shoe.needs_shuffle:
         env.reset()
         play_hand(env)
-    assert len(env.shoe.cards) < 0.15 * 104
+    assert len(env.shoe.cards) < 52
 
     env.reset()
     # Sapato novo: só faltam as 4 cartas desta mão e a contagem só tem as 3 à vista.
@@ -270,17 +260,33 @@ def test_info_has_true_count_every_step_and_game_reward_at_end():
         env.reset()
 
 
-def test_small_shoe_never_runs_out_mid_hand():
-    # 1 baralho e penetração de 100%: o sapato esvazia a meio de mãos e tem de rebaralhar.
+def test_reset_reserves_a_whole_hand_before_dealing(monkeypatch):
     env = CardCountingEnv(n_decks=1, penetration=1.0)
-    env.action_space.seed(0)
     env.reset(seed=0)
-    for _ in range(500):
-        done = False
-        while not done:
-            _, _, done, _, info = env.step(env.action_space.sample())
-        assert -5 <= info["true_count"] <= 5
-        env.reset()
+    shoe = env.shoe
+    shoe.cards = [10, 10, 10, 10]  # suficientes para distribuir, mas não para jogar
+    shoe.running_count = 4
+
+    class OrderedShuffle:
+        def shuffle(self, cards):
+            # Dealer 6 e 10 tapado; jogador 2 e 5. Seguem-se um 10 e um 4.
+            deal = [6, 10, 2, 5, 10, 4]
+            for card in deal:
+                cards.remove(card)
+            cards.extend(reversed(deal))
+
+    monkeypatch.setattr(shoe, "rng", OrderedShuffle())
+    env.reset()
+    assert env.dealer == [6, 10] and env.player == [2, 5]
+    assert shoe.running_count == 3  # 6, 2 e 5 à vista
+    assert not env.step(HIT)[2]
+    assert shoe.running_count == 2  # saiu um 10
+    _, reward, terminated, truncated, info = env.step(STAND)
+    assert terminated and not truncated and reward == info["game_reward"] == -1
+    assert env.dealer == [6, 10, 4] and env.player == [2, 5, 10]
+    assert shoe.running_count == 2  # 10 tapado (-1) e 4 (+1)
+    assert Counter(shoe.cards) == {1: 4, 2: 3, 3: 4, 4: 3, 5: 3, 6: 3,
+                                   7: 4, 8: 4, 9: 4, 10: 14}
 
 
 def test_invalid_parameters():
