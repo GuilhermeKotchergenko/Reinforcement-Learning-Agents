@@ -6,6 +6,7 @@ from gymnasium.spaces.utils import flatten
 from gymnasium.wrappers import FlattenObservation
 from stable_baselines3.common.base_class import BaseAlgorithm
 from blackjack.basic_strategy import basic_strategy_action
+from blackjack.challenges import CHALLENGES
 from blackjack.envs import ENVS
 
 import gymnasium as gym
@@ -240,6 +241,33 @@ def build_basic_policy(
     return policy
 
 
+def make_play_env(
+        env: gym.Env,
+        challenge: str | None,
+        p: float | None,
+) -> gym.Env:
+    """Ambiente onde as mãos são jogadas: o próprio `env` ou o desafio, sem retreinar.
+
+    Raises:
+        ValueError: Se o desafio tiver outra observação ou outras ações que `env`.
+    """
+
+    if challenge is None:
+        return env
+
+    play_env = CHALLENGES[challenge](p)
+
+    # O desafio usa o jogo original; a política tem de ter sido feita para a mesma observação e ações.
+    if play_env.observation_space != env.observation_space or play_env.action_space != env.action_space:
+        play_env.close()
+        raise ValueError(
+            f"Challenge {challenge!r} needs the original observation and actions 0/1; "
+            "this environment is different."
+        )
+
+    return play_env
+
+
 def evaluate_model(
         env_name: str,
         algo_name: str,
@@ -249,6 +277,8 @@ def evaluate_model(
         eval_seed: int = 10000,
         stochastic: bool = False,
         tag: str | None = None,
+        challenge: str | None = None,
+        p: float | None = None,
 ) -> tuple[dict[str, float], list[tuple[int, ...]]]:
     """Avalia um modelo previamente treinado.
 
@@ -261,6 +291,8 @@ def evaluate_model(
         eval_seed (int): Seed utilizada durante a avaliação.
         stochastic (bool): Indica se a avaliação utiliza uma política estocástica em vez de determinística.
         tag (str | None): Tag do treino (ver make_run_name); também entra nos ficheiros da avaliação.
+        challenge (str | None): Desafio de `CHALLENGES` onde o modelo joga, sem retreinar.
+        p (float | None): Intensidade do desafio, entre 0 e 1.
 
     Returns:
         tuple: Métricas de avaliação e linhas da tabela de políticas.
@@ -282,8 +314,11 @@ def evaluate_model(
     model = algorithm.load(str(model_path), device="cpu")
 
     env = ENVS[env_name]()
+    play_env = env
 
     try:
+        play_env = make_play_env(env, challenge, p)
+
         policy_table, rows = build_policy_table(env, model)
 
         if stochastic:
@@ -300,7 +335,7 @@ def evaluate_model(
                 return policy_table[obs.tobytes()]
 
         returns = play_episodes(
-            env,
+            play_env,
             policy,
             episodes=episodes,
             seed=eval_seed,
@@ -318,6 +353,8 @@ def evaluate_model(
             eval_seed=eval_seed,
             stochastic=stochastic,
             tag=tag,
+            challenge=challenge,
+            p=p,
         )
 
         save_policy_table(
@@ -333,6 +370,8 @@ def evaluate_model(
 
     finally:
         env.close()
+        if play_env is not env:
+            play_env.close()
 
 
 def evaluate_basic(
@@ -340,6 +379,8 @@ def evaluate_basic(
         episodes: int,
         results_dir: Path = Path("results"),
         eval_seed: int = 10000,
+        challenge: str | None = None,
+        p: float | None = None,
 ) -> dict[str, float]:
     """Avalia a estratégia básica num ambiente com a observação e as ações do original.
 
@@ -348,6 +389,8 @@ def evaluate_basic(
         episodes (int): Número de episódios de avaliação.
         results_dir (Path): Diretório dos resultados.
         eval_seed (int): Seed utilizada na avaliação.
+        challenge (str | None): Desafio de `CHALLENGES` onde a estratégia joga.
+        p (float | None): Intensidade do desafio, entre 0 e 1.
 
     Returns:
         dict[str, float]: Métricas da avaliação.
@@ -359,12 +402,14 @@ def evaluate_basic(
     torch.set_num_threads(1)
 
     env = ENVS[env_name]()
+    play_env = env
 
     try:
         policy = build_basic_policy(env)
+        play_env = make_play_env(env, challenge, p)
 
         returns = play_episodes(
-            env,
+            play_env,
             policy,
             episodes=episodes,
             seed=eval_seed,
@@ -380,12 +425,16 @@ def evaluate_basic(
             metrics=metrics,
             results_dir=results_dir,
             eval_seed=eval_seed,
+            challenge=challenge,
+            p=p,
         )
 
         return metrics
 
     finally:
         env.close()
+        if play_env is not env:
+            play_env.close()
 
 
 def save_evaluation_results(
@@ -398,6 +447,8 @@ def save_evaluation_results(
         eval_seed: int = 10000,
         stochastic: bool = False,
         tag: str | None = None,
+        challenge: str | None = None,
+        p: float | None = None,
 ) -> Path:
     """Guarda os resultados de uma avaliação num ficheiro CSV.
 
@@ -411,6 +462,8 @@ def save_evaluation_results(
         eval_seed (int): Seed de avaliação, guardada para se saber que mãos foram jogadas.
         stochastic (bool): Acrescenta o sufixo reservado "__stochastic" ao nome do CSV se for True.
         tag (str | None): Tag do treino, no nome do ficheiro e na coluna `tag` (vazia sem tag).
+        challenge (str | None): Desafio, no nome do ficheiro (`_<challenge>_p<p>`) e na coluna `challenge`.
+        p (float | None): Intensidade do desafio, na coluna `p` (vazia sem desafio).
 
     Returns:
         Path: Caminho do ficheiro CSV criado.
@@ -424,6 +477,10 @@ def save_evaluation_results(
     else:
         run_name = make_run_name(env_name, algo_name, seed, tag)
 
+    # A tag não tem "_", então o sufixo do desafio nunca coincide com uma tag.
+    if challenge is not None:
+        run_name = f"{run_name}_{challenge}_p{p:g}"
+
     if stochastic:
         file_path = eval_dir / f"{run_name}__stochastic.csv"
     else:
@@ -436,6 +493,8 @@ def save_evaluation_results(
         'episodes': episodes,
         'eval_seed': eval_seed,
         'tag': tag or "",
+        'challenge': challenge or "",
+        'p': "" if challenge is None else p,
         **metrics,
     }
 
@@ -525,11 +584,20 @@ def main() -> None:
     parser.add_argument("--eval-seed", type=int, default=10000)
     parser.add_argument("--stochastic", action="store_true")
     parser.add_argument("--tag", default=None, help="tag do treino a avaliar (ver train.py --tag)")
+    parser.add_argument("--challenge", choices=CHALLENGES.keys(), default=None,
+                        help="joga no desafio, sem retreinar (ver challenges.py)")
+    parser.add_argument("--p", type=float, default=None, help="intensidade do desafio, entre 0 e 1")
 
     args = parser.parse_args()
 
     if args.episodes <= 0:
         parser.error("--episodes must be greater than 0")
+
+    if (args.challenge is None) != (args.p is None):
+        parser.error("--challenge and --p must be used together")
+
+    if args.p is not None and not 0 <= args.p <= 1:
+        parser.error("--p must be between 0 and 1")
 
     if args.policy == "basic":
         if args.stochastic:
@@ -543,20 +611,27 @@ def main() -> None:
                 env_name=args.env,
                 episodes=args.episodes,
                 eval_seed=args.eval_seed,
+                challenge=args.challenge,
+                p=args.p,
             )
         except ValueError as error:
             parser.error(str(error))
 
     else:
-        metrics, _ = evaluate_model(
-            env_name=args.env,
-            algo_name=args.algo,
-            seed=args.seed,
-            episodes=args.episodes,
-            eval_seed=args.eval_seed,
-            stochastic=args.stochastic,
-            tag=args.tag,
-        )
+        try:
+            metrics, _ = evaluate_model(
+                env_name=args.env,
+                algo_name=args.algo,
+                seed=args.seed,
+                episodes=args.episodes,
+                eval_seed=args.eval_seed,
+                stochastic=args.stochastic,
+                tag=args.tag,
+                challenge=args.challenge,
+                p=args.p,
+            )
+        except ValueError as error:
+            parser.error(str(error))
 
     print(metrics)
 
