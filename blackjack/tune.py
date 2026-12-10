@@ -5,6 +5,7 @@ Comandos:
     confirm    compara a configuração padrão com a escolhida noutro ambiente (ex.: double_down)
     report     tabela média ± desvio por valor, com o p-valor de Welch contra o padrão
     agreement  concordância da política com a basic strategy nos estados alcançáveis
+    curves     retorno da curva de aprendizagem em alguns pontos do treino, média das seeds
 
 Exemplos:
     .venv/bin/python -m blackjack.tune grid --jobs 8
@@ -12,6 +13,7 @@ Exemplos:
     .venv/bin/python -m blackjack.tune confirm --env double_down --ppo-alt ent_coef=0.01
     .venv/bin/python -m blackjack.tune report
     .venv/bin/python -m blackjack.tune agreement
+    .venv/bin/python -m blackjack.tune curves --points 20000 50000 100000 200000
 """
 
 import argparse
@@ -428,6 +430,58 @@ def agreement(results_dir: Path, env: str = "original") -> str:
     return "\n".join(lines)
 
 
+def curve_value_at(curve_csv: Path, timesteps: int) -> float | None:
+    """Retorno da curva no último ponto avaliado até `timesteps` passos (None se não houver nenhum)."""
+
+    value = None
+    with curve_csv.open(encoding="utf-8") as file:
+        for row in csv.DictReader(file):
+            if int(row["timesteps"]) <= timesteps:
+                value = float(row["mean_return"])
+    return value
+
+
+def curves(results_dir: Path, env: str, points: list[int]) -> str:
+    """Tabela em markdown: retorno da curva de aprendizagem em cada ponto, média ± desvio das seeds.
+
+    A curva é a avaliação periódica do train.py (10 mil mãos por ponto, política determinística),
+    por isso cada ponto tem um erro padrão de ~1 p.p. por seed: só diferenças grandes contam.
+    """
+
+    rows = [r for r in read_tuning(results_dir) if r["env"] == env]
+    configs: dict[tuple[str, str, str], list[int]] = {}
+    for row in rows:
+        configs.setdefault((row["algo"], row["hp"], row["value"]), []).append(int(row["seed"]))
+
+    header = " | ".join(f"{point // 1000}k" for point in points)
+    lines = [
+        f"Ambiente: {env}. Retorno da curva de aprendizagem (média ± desvio das seeds) em cada número de passos.",
+        "",
+        f"| Algoritmo | Configuração | {header} |",
+        "| --- | --- | " + " | ".join("---" for _ in points) + " |",
+    ]
+    order = sorted(configs, key=lambda key: (key[0] != "ppo", key[1] != "default", key[1], key[2]))
+    for algo, hp, value in order:
+        cells = []
+        for point in points:
+            values = []
+            for seed in sorted(configs[(algo, hp, value)]):
+                run = Run(env, algo, seed, hp, value)
+                path = results_dir / "curves" / f"{run.run_name}.csv"
+                if path.exists():
+                    v = curve_value_at(path, point)
+                    if v is not None:
+                        values.append(v)
+            if values:
+                mean, std = mean_std(values)
+                cells.append(f"{mean:+.4f} ± {std:.4f}" if len(values) > 1 else f"{mean:+.4f}")
+            else:
+                cells.append("—")
+        name = "padrão" if hp == "default" else f"{hp}={value}"
+        lines.append(f"| {algo.upper()} | {name} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
 # ------------------------------------------------------------------ CLI
 
 
@@ -462,8 +516,16 @@ def main(argv: list[str] | None = None) -> int:
         sub.add_argument("--env", choices=ENVS.keys(), default="original")
         sub.add_argument("--results-dir", type=Path, default=Path("results"))
 
+    curves_parser = commands.add_parser("curves", help="retorno da curva de aprendizagem em alguns pontos")
+    curves_parser.add_argument("--env", choices=ENVS.keys(), default="original")
+    curves_parser.add_argument("--points", type=int, nargs="+", default=[20000, 50000, 100000, 200000])
+    curves_parser.add_argument("--results-dir", type=Path, default=Path("results"))
+
     args = parser.parse_args(argv)
 
+    if args.command == "curves":
+        print(curves(args.results_dir, args.env, args.points))
+        return 0
     if args.command == "report":
         print(report(args.results_dir, args.env))
         return 0

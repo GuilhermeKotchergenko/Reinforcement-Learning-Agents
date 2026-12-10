@@ -253,3 +253,20 @@ def test_confirm_runs_with_explicit_alternatives():
 def test_confirm_cli_without_anything_to_confirm_fails():
     with pytest.raises(SystemExit):
         tune.main(["confirm", "--env", "double_down"])
+
+
+def test_curves_table_averages_seeds_at_each_point(tmp_path):
+    (tmp_path / "tuning.csv").write_text(
+        "env,algo,hp,value,seed,mean_return\n"
+        "original,ppo,default,,0,-0.05\noriginal,ppo,default,,1,-0.05\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "curves").mkdir()
+    for seed, values in ((0, (-0.10, -0.06)), (1, (-0.08, -0.04))):
+        run = Run("original", "ppo", seed, "default", "")
+        (tmp_path / "curves" / f"{run.run_name}.csv").write_text(
+            f"timesteps,mean_return\n10000,{values[0]}\n20000,{values[1]}\n", encoding="utf-8"
+        )
+    table = tune.curves(tmp_path, "original", [10000, 15000, 20000, 5000])
+    # 15k usa o último ponto até 15k (10k); 5k não tem nenhum ponto.
+    assert "| PPO | padrão | -0.0900 ± 0.0141 | -0.0900 ± 0.0141 | -0.0500 ± 0.0141 | — |" in table
