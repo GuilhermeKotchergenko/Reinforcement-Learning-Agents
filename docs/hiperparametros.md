@@ -79,6 +79,40 @@ Comando: `python -m blackjack.tune confirm --env double_down --ppo-alt ent_coef=
 - **PPO:** no `double_down`, `ent_coef=0,01` é melhor do que o padrão, ao contrário do `original`. Na Tarefa I, o PPO no `double_down` treina com os dois valores. Assim a comparação `original` contra `double_down` com o padrão continua limpa, e o efeito do `ent_coef` aparece em separado.
 - **DQN:** `target_update_interval=500` voltou a ser pior, e muito mais instável entre seeds (desvio de 1,29 p.p.). Fica o padrão.
 
+## Curvas de aprendizagem
+
+Durante o treino, o `train.py` avalia o modelo a cada 10 mil passos em 10 mil mãos (as primeiras mãos da `eval_seed` 10000, sempre as mesmas). A tabela mostra o retorno nesses pontos, média ± desvio das 3 seeds (`python -m blackjack.tune curves --env <ambiente>`).
+
+**`original`**
+
+| Algoritmo | Configuração | 20k | 50k | 100k | 200k |
+| --- | --- | --- | --- | --- | --- |
+| PPO | padrão | −0,0666 ± 0,0104 | −0,0660 ± 0,0044 | −0,0577 ± 0,0097 | −0,0633 ± 0,0061 |
+| PPO | `ent_coef=0,01` | −0,0682 ± 0,0013 | −0,0556 ± 0,0013 | −0,0602 ± 0,0052 | −0,0629 ± 0,0043 |
+| PPO | `gamma=1,0` | −0,0693 ± 0,0086 | −0,0540 ± 0,0051 | −0,0583 ± 0,0095 | −0,0543 ± 0,0040 |
+| PPO | `learning_rate=1e-3` | −0,0691 ± 0,0040 | −0,0631 ± 0,0083 | −0,0580 ± 0,0096 | −0,0538 ± 0,0112 |
+| DQN | padrão | −0,0625 ± 0,0042 | −0,0645 ± 0,0058 | −0,0618 ± 0,0068 | −0,0616 ± 0,0015 |
+| DQN | `buffer_size=50 000` | −0,0625 ± 0,0042 | −0,0645 ± 0,0058 | −0,0645 ± 0,0046 | −0,0667 ± 0,0067 |
+| DQN | `exploration_final_eps=0,01` | −0,0599 ± 0,0078 | −0,0688 ± 0,0074 | −0,0604 ± 0,0078 | −0,0619 ± 0,0044 |
+| DQN | `exploration_fraction=0,5` | −0,0649 ± 0,0004 | −0,0628 ± 0,0103 | −0,0614 ± 0,0058 | −0,0567 ± 0,0109 |
+| DQN | `gamma=1,0` | −0,0658 ± 0,0008 | −0,0706 ± 0,0031 | −0,0642 ± 0,0009 | −0,0642 ± 0,0114 |
+| DQN | `learning_rate=1e-3` | −0,0661 ± 0,0148 | −0,0686 ± 0,0036 | −0,0719 ± 0,0123 | −0,0633 ± 0,0025 |
+| DQN | `target_update_interval=500` | −0,0561 ± 0,0043 | −0,0578 ± 0,0023 | −0,0652 ± 0,0044 | −0,0626 ± 0,0016 |
+
+**`double_down`**
+
+| Algoritmo | Configuração | 20k | 50k | 100k | 200k |
+| --- | --- | --- | --- | --- | --- |
+| PPO | padrão | −0,0712 ± 0,0099 | −0,0485 ± 0,0084 | −0,0511 ± 0,0047 | −0,0483 ± 0,0042 |
+| PPO | `ent_coef=0,01` | −0,0661 ± 0,0078 | −0,0518 ± 0,0098 | −0,0466 ± 0,0078 | −0,0458 ± 0,0014 |
+| DQN | padrão | −0,0719 ± 0,0029 | −0,0604 ± 0,0090 | −0,0651 ± 0,0046 | −0,0675 ± 0,0117 |
+| DQN | `target_update_interval=500` | −0,0693 ± 0,0049 | −0,0668 ± 0,0088 | −0,0608 ± 0,0060 | −0,0707 ± 0,0169 |
+
+Leitura:
+- **Nenhuma configuração aprende claramente mais depressa ou mais devagar do que o padrão.** As diferenças em cada ponto são, quase sempre, menores do que o desvio entre seeds (0,5 a 1 p.p.). Aos 200 mil passos, a ordem nas curvas chega a contradizer a avaliação final: o PPO com `gamma=1,0` parece o melhor na curva, mas em 1 milhão de mãos é significativamente pior. Com 10 mil mãos por ponto, as curvas não chegam para separar estas configurações.
+- **O nível das curvas é cerca de 1 a 1,5 p.p. mais baixo do que a avaliação final**, em todas as configurações. Verificámos que não é um erro: o modelo final nessas 10 mil mãos dá o mesmo valor que o último ponto da curva, e a basic strategy dá nelas o mesmo que em 1 milhão (−0,0448 contra −0,0445). Os agentes treinados simplesmente jogam pior nessas mãos em concreto do que na média. Por isso as curvas comparam configurações entre si, não com a tabela de Resultados.
+- **No DQN, `buffer_size=50 000` é igual ao padrão até aos 50 mil passos.** Até a memória encher, nenhuma jogada é descartada, por isso os dois treinos são o mesmo. `target_update_interval=500` está um pouco acima do padrão aos 20 e 50 mil passos (~0,6 p.p.), dentro do ruído, e a diferença desaparece aos 100 mil.
+
 ## Ressalvas
 
 - **A prova no DQN é fraca.** Com 3 seeds e desvios de ~0,5 p.p. entre seeds nas alternativas, o teste só deteta diferenças acima de ~1 p.p. "Não significativo" não quer dizer "igual".
