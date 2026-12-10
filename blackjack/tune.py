@@ -90,6 +90,9 @@ class Run:
 def grid_runs(env: str = "original", algos=("ppo", "dqn"), seeds: int = 3) -> list[Run]:
     """Configuração padrão mais uma por valor alternativo de GRID, para cada seed."""
 
+    if len(set(algos)) != len(algos):
+        raise ValueError("Cada algoritmo só pode aparecer uma vez em --algos.")
+
     runs = []
     for algo in algos:
         configs = [("default", "", ())] + [
@@ -540,7 +543,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--jobs, --seeds, --timesteps e --episodes têm de ser pelo menos 1")
 
     if args.command == "grid":
-        runs = grid_runs(args.env, args.algos, args.seeds)
+        try:
+            runs = grid_runs(args.env, args.algos, args.seeds)
+        except ValueError as error:
+            parser.error(str(error))
     else:
         try:
             chosen = {"ppo": parse_hp(args.ppo_hp), "dqn": parse_hp(args.dqn_hp)}
