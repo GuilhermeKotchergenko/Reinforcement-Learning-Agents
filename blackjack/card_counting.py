@@ -52,6 +52,17 @@ class Shoe:
         self.rng = rng
         self.n_decks = n_decks
         self.penetration = penetration
+        # Antes de um hit, o jogador tem até 21 pontos e as duas cartas do
+        # dealer somam até 20 (ases a valer 1). Durante a vez do dealer, o
+        # limite é ainda menor: 21 + 16. Reservamos a maior quantidade de
+        # cartas que cabe em 41 pontos, mais a carta da última compra.
+        budget = 41
+        self.hand_reserve = 1
+        for rank in range(1, 11):
+            available = (16 if rank == 10 else 4) * n_decks
+            count = min(available, budget // rank)
+            self.hand_reserve += count
+            budget -= count * rank
         self.shuffle()
 
     def shuffle(self) -> None:
@@ -63,19 +74,12 @@ class Shoe:
 
     @property
     def needs_shuffle(self) -> bool:
-        """Verdadeiro quando já saiu mais do que `penetration` do sapato (padrão: restam < 15%)."""
+        """Indica se o corte ou a reserva mínima exigem rebaralhar antes da próxima mão."""
         total = CARDS_PER_DECK * self.n_decks
-        return len(self.cards) < (1 - self.penetration) * total
+        return len(self.cards) < max(self.hand_reserve, (1 - self.penetration) * total)
 
     def draw(self) -> int:
-        """Retira e devolve a próxima carta do sapato.
-
-        Se o sapato esvaziar a meio de uma mão, rebaralha um sapato novo (a contagem volta
-        a 0) em vez de parar o treino. Com os valores por omissão isto quase nunca acontece:
-        cada mão começa com pelo menos 16 cartas no sapato.
-        """
-        if not self.cards:
-            self.shuffle()
+        """Retira uma carta do sapato preparado no reset."""
         return self.cards.pop()
 
     def reveal(self, card: int) -> None:

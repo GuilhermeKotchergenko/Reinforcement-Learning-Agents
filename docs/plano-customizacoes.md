@@ -205,9 +205,9 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 
 **Regras**
 - [x] Sapato de `n_decks` baralhos (padrão 2), embaralhado com `self.np_random`. As cartas saem do sapato sem reposição.
-- [x] Reembaralha no `reset` quando restar menos de 15% das cartas (parâmetro `penetration`, padrão 0,85). O sapato **persiste entre episódios**; só é recriado ao reembaralhar.
+- [x] Reembaralha no `reset` quando restar menos de 15% das cartas (parâmetro `penetration`, padrão 0,85). Também rebaralha antes de distribuir se faltarem cartas para garantir uma mão completa. Com dois baralhos, a reserva é de 22 cartas, pelo que o corte pode ocorrer antes de atingir os 85%. O sapato **persiste entre episódios**; só é recriado ao reembaralhar.
 - [x] Contagem Hi-Lo: cartas 2–6 valem +1, 7–9 valem 0, 10 e ás valem -1. A contagem considera todas as cartas já vistas: as do jogador e a carta aberta do dealer durante a mão, e a mão inteira do dealer quando ela termina.
-- [x] "True count" = contagem corrida ÷ baralhos restantes, arredondada e limitada a [-5, 5]. Na observação vira `Discrete(11)` (valor + 5). No arredondamento, .5 afasta-se do zero (2,5 → 3, -2,5 → -3), não o `round()` do Python, que arredonda .5 para o par (2,5 → 2). `reset(seed=...)` recria o sapato a partir do gerador novo: sem isso, a mesma seed não daria as mesmas mãos num ambiente já usado (ex.: a avaliação periódica do `train.py`, que reaproveita o ambiente).
+- [x] "True count" = contagem corrida ÷ baralhos restantes, arredondada e limitada a [-5, 5]. Na observação vira `Discrete(11)` (valor + 5). O CSV de política guarda esse índice (0 a 10) em `true_count_index`. Para obter a contagem de jogo, subtrair 5. Nos CSVs anteriores, a coluna `true_count` também guardava o índice. No arredondamento, .5 afasta-se do zero (2,5 → 3, -2,5 → -3), não o `round()` do Python, que arredonda .5 para o par (2,5 → 2). `reset(seed=...)` recria o sapato a partir do gerador novo: sem isso, a mesma seed não daria as mesmas mãos num ambiente já usado (ex.: a avaliação periódica do `train.py`, que reaproveita o ambiente).
 
 **Entregas**
 1. [x] `blackjack/card_counting.py` com:

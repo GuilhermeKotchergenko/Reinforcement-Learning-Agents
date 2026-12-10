@@ -11,7 +11,7 @@ from stable_baselines3 import PPO
 from blackjack.train import ALGORITHMS, train
 from blackjack.basic_strategy import basic_strategy_action
 from blackjack.envs import ENVS
-from blackjack.evaluate import build_policy_table, play_episodes, build_basic_policy, calculate_metrics, evaluate_basic, evaluate_model, save_policy_table
+from blackjack.evaluate import build_policy_table, play_episodes, build_basic_policy, calculate_metrics, evaluate_basic, evaluate_model, save_evaluation_results, save_policy_table
 
 def test_ppo_multiple_events(tmp_path):
     """Verifica se o PPO treina corretamente com os quatro ambientes."""
@@ -275,6 +275,22 @@ def test_evaluation_overwrite(tmp_path):
     assert int(rows[0]["eval_seed"]) == 123
 
 
+def test_stochastic_mode_and_stochastic_tag_coexist(tmp_path):
+    cases = [(False, None), (True, None), (False, "stochastic"), (True, "stochastic")]
+    paths = []
+    for episodes, (stochastic, tag) in enumerate(cases, start=1):
+        paths.append(save_evaluation_results(
+            "original", "ppo", 0, episodes, {}, results_dir=tmp_path,
+            stochastic=stochastic, tag=tag,
+        ))
+
+    assert len(set(paths)) == len(cases)
+    for episodes, path in enumerate(paths, start=1):
+        with path.open(encoding="utf-8") as file:
+            row, = csv.DictReader(file)
+        assert int(row["episodes"]) == episodes
+
+
 # Tabela completa da estratégia básica (baralho infinito, dealer para em 17, só parar/pedir),
 # escrita como as tabelas dos livros, independente do código de basic_strategy.py.
 # Colunas: carta do dealer 2, 3, ..., 10, ás. S = parar (0), H = pedir carta (1).
@@ -394,19 +410,22 @@ def test_play_episodes_measures_game_reward():
         env.close()
 
 
-def test_play_episodes_falls_back_to_reward_sum():
-    """Sem game_reward em nenhum passo, a avaliação usa a soma das recompensas."""
+@pytest.mark.parametrize("with_game_rewards, expected", [(True, 1.0), (False, -0.75)])
+def test_play_episodes_sums_rewards_over_multiple_steps(with_game_rewards, expected):
+    class ThreeStepEnv(gym.Env):
+        def reset(self, *, seed=None, options=None):
+            super().reset(seed=seed)
+            self.steps = iter([(0.25, 2.0), (-0.5, None), (-0.5, -1.0)])
+            return 0, {}
 
-    env = ENVS["original"]()
+        def step(self, action):
+            reward, game_reward = next(self.steps)
+            info = {}
+            if with_game_rewards and game_reward is not None:
+                info["game_reward"] = game_reward
+            return 0, reward, game_reward == -1.0, False, info
 
-    try:
-        returns = play_episodes(env, lambda obs: 0, episodes=200, seed=10000)
-
-        assert set(returns) <= {-1.0, 0.0, 1.0}
-        assert len(set(returns)) > 1
-
-    finally:
-        env.close()
+    assert play_episodes(ThreeStepEnv(), lambda obs: 0, episodes=2, seed=10000) == [expected] * 2
 
 
 class FourFieldEnv(gym.Env):
@@ -483,4 +502,5 @@ def test_train_and_evaluate_every_env(tmp_path, env_name, algo_name):
         env_name, algo_name, seed=0, episodes=200, results_dir=tmp_path, stochastic=True
     )
 
+    assert (tmp_path / "eval" / f"{run_name}__stochastic.csv").exists()
     assert -2.0 <= stochastic_metrics["mean_return"] <= 2.0

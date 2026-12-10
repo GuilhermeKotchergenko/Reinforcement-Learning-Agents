@@ -409,7 +409,7 @@ def save_evaluation_results(
         metrics (dict[str, float]): Métricas da avaliação.
         results_dir (Path): Diretório dos resultados.
         eval_seed (int): Seed de avaliação, guardada para se saber que mãos foram jogadas.
-        stochastic (bool): Acrescenta o sufixo "_stochastic" ao nome do CSV se for True.
+        stochastic (bool): Acrescenta o sufixo reservado "__stochastic" ao nome do CSV se for True.
         tag (str | None): Tag do treino, no nome do ficheiro e na coluna `tag` (vazia sem tag).
 
     Returns:
@@ -425,7 +425,7 @@ def save_evaluation_results(
         run_name = make_run_name(env_name, algo_name, seed, tag)
 
     if stochastic:
-        file_path = eval_dir / f"{run_name}_stochastic.csv"
+        file_path = eval_dir / f"{run_name}__stochastic.csv"
     else:
         file_path = eval_dir / f"{run_name}.csv"
 
@@ -481,7 +481,7 @@ def save_policy_table(
 
     extra_columns = {
         "double_down": ["can_double"],
-        "card_counting": ["true_count"],
+        "card_counting": ["true_count_index"],
         "casino": ["can_double", "true_count", "phase", "suspicion"],
         "casino_hidden": ["can_double", "true_count", "phase"],
     }
