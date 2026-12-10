@@ -156,6 +156,12 @@ def test_welch_t_test():
     assert welch_t_test([1, 2, 3], [1, 2, 3])[2] == pytest.approx(1.0)
 
 
+def test_welch_unequal_sample_sizes_and_variances():
+    # Variâncias amostrais 1 e 40/3. Referência bilateral da distribuição t.
+    t, df, p = welch_t_test([1, 2, 3], [2, 4, 8, 10])
+    assert (t, df, p) == pytest.approx((2.0889318715, 3.5763546798, 0.1131643663))
+
+
 def write_policy(path, action_for):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as file:

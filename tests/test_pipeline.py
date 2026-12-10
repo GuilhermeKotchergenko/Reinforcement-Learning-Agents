@@ -410,19 +410,22 @@ def test_play_episodes_measures_game_reward():
         env.close()
 
 
-def test_play_episodes_falls_back_to_reward_sum():
-    """Sem game_reward em nenhum passo, a avaliação usa a soma das recompensas."""
+@pytest.mark.parametrize("with_game_rewards, expected", [(True, 1.0), (False, -0.75)])
+def test_play_episodes_sums_rewards_over_multiple_steps(with_game_rewards, expected):
+    class ThreeStepEnv(gym.Env):
+        def reset(self, *, seed=None, options=None):
+            super().reset(seed=seed)
+            self.steps = iter([(0.25, 2.0), (-0.5, None), (-0.5, -1.0)])
+            return 0, {}
 
-    env = ENVS["original"]()
+        def step(self, action):
+            reward, game_reward = next(self.steps)
+            info = {}
+            if with_game_rewards and game_reward is not None:
+                info["game_reward"] = game_reward
+            return 0, reward, game_reward == -1.0, False, info
 
-    try:
-        returns = play_episodes(env, lambda obs: 0, episodes=200, seed=10000)
-
-        assert set(returns) <= {-1.0, 0.0, 1.0}
-        assert len(set(returns)) > 1
-
-    finally:
-        env.close()
+    assert play_episodes(ThreeStepEnv(), lambda obs: 0, episodes=2, seed=10000) == [expected] * 2
 
 
 class FourFieldEnv(gym.Env):
