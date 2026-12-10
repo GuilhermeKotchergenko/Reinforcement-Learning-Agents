@@ -1,8 +1,8 @@
 # Plano de desenvolvimento: pipeline e customizações
 
-Dez tarefas, cada uma para um agente. A **Tarefa 0** (pipeline de treino e avaliação) e as **Tarefas A–D** (ambientes) podem rodar em paralelo: os ambientes não dependem do pipeline para serem testados. As **Tarefas E** (desafios), **G** (hiperparâmetros) e **H** (referência ótima) mexem no `train.py` ou no `evaluate.py`, então só começam depois que a Tarefa 0 estiver na `main`. A **Tarefa F** (contar sem ser pego) reaproveita o sapato da Tarefa D e a política ótima com double down da Tarefa H, então só começa depois das duas; a Etapa 4 dela também precisa da Tarefa 0.
+Onze tarefas, cada uma para um agente. A **Tarefa 0** (pipeline de treino e avaliação) e as **Tarefas A–D** (ambientes) podem rodar em paralelo: os ambientes não dependem do pipeline para serem testados. As **Tarefas E** (desafios), **G** (hiperparâmetros) e **H** (referência ótima) mexem no `train.py` ou no `evaluate.py`, então só começam depois que a Tarefa 0 estiver na `main`. A **Tarefa F** (contar sem ser pego) reaproveita o sapato da Tarefa D e a política ótima com double down da Tarefa H, então só começa depois das duas; a Etapa 4 dela também precisa da Tarefa 0. A **Tarefa J** (terceiro algoritmo) mexe no `train.py` e no `tune.py`, então só começa depois das Tarefas 0 e G.
 
-**Ordem de prioridade:** o enunciado fica coberto com quatro tarefas: **0 → C → G → I** (pipeline, uma customização, hiperparâmetros, apresentação). Essas vêm primeiro, até `docs/apresentacao.pdf` existir. A, B, H, E, D e F entram depois, nessa ordem, conforme sobrar tempo; cada uma acrescenta um ambiente à comparação da Tarefa I.
+**Ordem de prioridade:** o enunciado fica coberto com cinco tarefas: **0 → C → G → J → I** (pipeline, uma customização, hiperparâmetros, terceiro algoritmo, apresentação). Essas vêm primeiro, até `docs/apresentacao.pdf` existir. A, B, H, E, D e F entram depois, nessa ordem, conforme sobrar tempo; cada uma acrescenta um ambiente à comparação da Tarefa I.
 
 | Tarefa | Entrega | Tempo estimado | Depende de |
 | --- | --- | --- | --- |
@@ -15,7 +15,8 @@ Dez tarefas, cada uma para um agente. A **Tarefa 0** (pipeline de treino e avali
 | F. Contar cartas sem ser pego | `blackjack/casino.py` | ~2 dias | Tarefas D e H (e Tarefa 0 na Etapa 4) |
 | G. Ajuste de hiperparâmetros | `blackjack/tune.py`, `docs/hiperparametros.md` | ~meio dia | Tarefa 0 |
 | H. Referência ótima por programação dinâmica | `blackjack/optimal_policy.py` | ~2h | Tarefa 0 |
-| I. Experimentos finais, gráficos e apresentação | `blackjack/run_all.py`, `notebooks/resultados.ipynb`, `docs/resultados.md`, `docs/apresentacao.pdf` | ~1 dia (maior parte é máquina rodando) | Tarefa 0 + ambientes na `main` |
+| J. Terceiro algoritmo (A2C) | `"a2c"` em `train.py` e `tune.py`, `docs/escolha-algoritmo.md`, `docs/hiperparametros.md` | ~meio dia (1–2h de código; o resto é máquina rodando) | Tarefas 0 e G |
+| I. Experimentos finais, gráficos e apresentação | `blackjack/run_all.py`, `notebooks/resultados.ipynb`, `docs/resultados.md`, `docs/apresentacao.pdf` | ~1 dia (maior parte é máquina rodando) | Tarefas 0 e J + ambientes na `main` |
 
 Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia antes a seção Convenções."*
 
@@ -45,7 +46,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 **Código**
 - [ ] Comentários e docstrings em português; nomes de variáveis e funções em inglês.
 - [ ] A lógica do jogo do Gymnasium está em `gymnasium/envs/toy_text/blackjack.py` (funções `draw_card`, `sum_hand`, `usable_ace`, `is_bust`, `score`, `cmp`, `is_natural`). Reaproveite essas funções em vez de reescrever.
-- [ ] Hiperparâmetros dos algoritmos ficam nos padrões do SB3 em todas as tarefas, menos na Tarefa G, que é onde o ajuste acontece.
+- [ ] Hiperparâmetros dos algoritmos ficam nos padrões do SB3 em todas as tarefas, menos nas Tarefas G e J, que é onde o ajuste acontece.
 
 **Velocidade** (medido nesta máquina, 8 CPUs lógicas, ambiente `original`)
 - [ ] **Uma thread do torch por processo:** `train.py` e `evaluate.py` chamam `torch.set_num_threads(1)` logo no início. A rede é pequena e não ganha nada com mais threads (PPO: ~1000 passos/s com 1 ou com 4).
@@ -470,17 +471,50 @@ Os valores acima seguem as regras do `original` (`sab=True`; ver Convenções), 
 
 ---
 
+## Tarefa J — Terceiro algoritmo (A2C)
+
+**Por que existe:** o enunciado pede três algoritmos do Stable-Baselines3, de preferência de famílias diferentes. O plano tinha dois (PPO e DQN).
+
+**Por que o A2C:** no SB3 base, só PPO, A2C e DQN aceitam ações discretas (DDPG, SAC e TD3 só funcionam com ações contínuas). Na taxonomia da OpenAI, o A2C fica na mesma família do PPO (otimização de política), mas o contraste existe: ele atualiza a rede a cada 5 passos (`n_steps=5`), uma vez por rodada, sem o *clipping* e sem as várias épocas do PPO. A pergunta que ele responde na apresentação é o que o PPO ganha com o *clipping* e as épocas extras num jogo de recompensa tão ruidosa. A alternativa de outra família seria o ARS (busca aleatória, do `sb3-contrib`), descartado por exigir uma dependência nova.
+
+**Entregas**
+1. [ ] `blackjack/train.py`: `"a2c": A2C` em `ALGORITHMS`, com os hiperparâmetros nos padrões do SB3. Com `--n-envs` maior que 1, terminar com erro, como no DQN: com 1 ambiente, os três algoritmos veem o mesmo número de mãos por passo.
+2. [ ] `blackjack/tune.py`: A2C em `GRID` e em `DEFAULTS`. Trocar as tuplas fixas `("ppo", "dqn")` por `tuple(GRID)` (padrão de `grid_runs`, laços do relatório e ordenação) e acrescentar `--a2c-hp` e `--a2c-alt` ao `confirm`. Antes, conferir os padrões na versão instalada do SB3 (na 2.9.2: `learning_rate=7e-4`, `n_steps=5`, `ent_coef=0.0`, `gamma=0.99`).
+
+   | Hiperparâmetro | Valores (padrão em negrito) | Por que testar o valor alternativo |
+   | --- | --- | --- |
+   | `gamma` | **0,99**; 1,0 | Mesmo teste do PPO e do DQN |
+   | `learning_rate` | **7e-4**; 1e-4 | O padrão já é alto; com recompensa ruidosa, um passo menor pode estabilizar |
+   | `ent_coef` | **0**; 0,01 | Foi o que ajudou o PPO no `double_down` |
+   | `n_steps` | **5**; 32 | Rodada mais longa, estimativa do gradiente menos ruidosa |
+3. [ ] Rodar o `tune.py` só para o A2C, no `original` (5 configurações × 3 seeds = 15 linhas novas em `results/tuning.csv`). Depois, a confirmação no `double_down` com a configuração escolhida (ou, se a escolhida for a padrão, com uma alternativa explícita, como na Tarefa G).
+4. [ ] `docs/hiperparametros.md`: as linhas do A2C na tabela, a porcentagem de concordância com a basic strategy do melhor A2C na seção "Exploração" e o A2C na seção "Ambiente customizado".
+5. [ ] `docs/escolha-algoritmo.md`: tirar o A2C da tabela de descartados e dar a ele uma seção, como o PPO e o DQN têm, com o motivo acima.
+6. [ ] Testes:
+   - [ ] `tests/test_pipeline.py`: o treino de 1000 passos com A2C no `original` gera o `.zip`; com `--eval-freq 500 --eval-episodes 200`, a curva tem 2 linhas; com `--n-envs 4`, termina com erro.
+   - [ ] `tests/test_tune.py`: `grid_runs(algos=("a2c",), seeds=1)` devolve 5 execuções (a padrão mais 4 alternativas).
+
+**Fora do escopo:** `--n-envs` no A2C; algoritmos do `sb3-contrib`.
+
+**Verificação**
+- [ ] O `pytest` passa.
+- [ ] Os passos/s do A2C no `original` estão medidos e anotados na seção Velocidade das Convenções. Rodadas de 5 passos atualizam a rede com muito mais frequência que o PPO, então ele deve ser mais lento por passo.
+
+**Pronto quando:** as duas verificações valem e o `docs/hiperparametros.md` tem o A2C nas três seções.
+
+---
+
 ## Tarefa I — Experimentos finais, gráficos e apresentação
 
-Só começa depois que a Tarefa 0 e os ambientes escolhidos estiverem revisados e juntados na `main`. Usa os hiperparâmetros da Tarefa G, se ela já estiver pronta; senão, os padrões.
+Só começa depois que as Tarefas 0 e J e os ambientes escolhidos estiverem revisados e juntados na `main`. Usa os hiperparâmetros da Tarefa G, se ela já estiver pronta; senão, os padrões.
 
 ### Etapa 1 — Rodar tudo
 
-**Entregável:** `blackjack/run_all.py`, que treina e avalia 5 seeds × {PPO, DQN} × todos os ambientes de `ENVS` (opção `--envs` para escolher), pulando o que já tem modelo salvo. Roda um processo por treino, `--jobs` de cada vez (padrão: número de CPUs; ver Convenções, Velocidade). Avalia também `--policy basic` e, onde existir, `--policy optimal`. No `double_down`, o PPO treina com os padrões e também com `ent_coef=0.01` (resultado da Tarefa G), numa execução com tag própria, para separar o efeito do ambiente do efeito do hiperparâmetro.
+**Entregável:** `blackjack/run_all.py`, que treina e avalia 5 seeds × {PPO, A2C, DQN} × todos os ambientes de `ENVS` (opção `--envs` para escolher), pulando o que já tem modelo salvo. Roda um processo por treino, `--jobs` de cada vez (padrão: número de CPUs; ver Convenções, Velocidade). Avalia também `--policy basic` e, onde existir, `--policy optimal`. No `double_down`, o PPO treina com os padrões e também com `ent_coef=0.01` (resultado da Tarefa G), numa execução com tag própria, para separar o efeito do ambiente do efeito do hiperparâmetro. O mesmo vale para o A2C, se a confirmação da Tarefa J escolher um valor diferente do padrão.
 
 **Verificação**
-- [ ] `tests/test_run_all.py`: com `--envs original --seeds 2 --timesteps 1000`, gera 4 modelos e 4 arquivos de agente em `results/eval/`, tanto com `--jobs 1` quanto com `--jobs 4`; rodar de novo não treina nada.
-- [ ] Depois da execução completa: `results/eval/` tem 10 arquivos de agente por ambiente (5 seeds × 2 algoritmos) e existe um CSV de curva e um de política para cada um.
+- [ ] `tests/test_run_all.py`: com `--envs original --seeds 2 --timesteps 1000`, gera 6 modelos e 6 arquivos de agente em `results/eval/`, tanto com `--jobs 1` quanto com `--jobs 4`; rodar de novo não treina nada.
+- [ ] Depois da execução completa: `results/eval/` tem 15 arquivos de agente por ambiente (5 seeds × 3 algoritmos) e existe um CSV de curva e um de política para cada um.
 
 ### Etapa 2 — Gráficos
 
@@ -489,7 +523,7 @@ Só começa depois que a Tarefa 0 e os ambientes escolhidos estiverem revisados 
 **Verificação:** "Run All" roda sem erro num kernel limpo, e `docs/figuras/` tem os três gráficos abaixo para cada ambiente.
 
 **Gráficos mínimos por ambiente**
-1. [ ] Curva de aprendizado (de `results/curves/`), média ± desvio das 5 seeds, PPO e DQN no mesmo gráfico.
+1. [ ] Curva de aprendizado (de `results/curves/`), média ± desvio das 5 seeds, PPO, A2C e DQN no mesmo gráfico.
 2. [ ] Retorno final com intervalo de confiança, ao lado da referência (política ótima da Tarefa H ou basic strategy).
 3. [ ] Mapa de política (soma do jogador × carta do dealer, um para cada valor de ás usável), lado a lado: original, customizado e referência. Marcar os estados em que diferem.
 
@@ -499,7 +533,7 @@ Só começa depois que a Tarefa 0 e os ambientes escolhidos estiverem revisados 
 
 **Verificação**
 - [ ] Toda hipótese do plano tem linha na tabela, e nenhum veredito "confirmada" ou "refutada" se apoia numa diferença menor que 2 erros padrão.
-- [ ] Toda comparação entre grupos de seeds (customizado contra original, PPO contra DQN) traz o p-valor do t de Welch sobre as médias por seed, ou o intervalo de confiança de 95% entre seeds (ver Convenções, Avaliação). Veredito "confirmada" ou "refutada" só com p < 0,05.
+- [ ] Toda comparação entre grupos de seeds (customizado contra original, algoritmos dois a dois: PPO, A2C e DQN) traz o p-valor do t de Welch sobre as médias por seed, ou o intervalo de confiança de 95% entre seeds (ver Convenções, Avaliação). Veredito "confirmada" ou "refutada" só com p < 0,05.
 
 ### Etapa 4 — Apresentação
 
@@ -509,14 +543,15 @@ O enunciado pede uma apresentação que resuma os resultados. É a entrega final
 
 **Verificação:** cada item que o enunciado lista tem pelo menos um slide:
 1. [ ] As modificações do ambiente (o que mudou e por quê).
-2. [ ] O algoritmo usado e o motivo da escolha (de `docs/escolha-algoritmo.md`).
+2. [ ] Os três algoritmos usados e o motivo de cada escolha (de `docs/escolha-algoritmo.md`).
 3. [ ] Os hiperparâmetros escolhidos e os motivos (de `docs/hiperparametros.md`).
 4. [ ] Os resultados comparativos, customizado contra original (figuras de `docs/figuras/`).
 5. [ ] O que as customizações implicam para o desempenho do agente (vereditos de `docs/resultados.md`).
+6. [ ] A eficácia de cada algoritmo e a adequação dele ao Blackjack: qual chegou mais perto da referência, qual aprendeu mais rápido (curvas) e qual variou mais entre seeds, no original e nos customizados.
 
 **O que a apresentação também precisa dizer (ligação com a teórica)**
 - [ ] **Qual é o melhor resultado possível:** no jogo original, o retorno ótimo é -0,043 por mão, com ~43% de vitórias (Tarefa H). O tutorial da disciplina (`sigarra/Gymnasium QuickStart.ipynb`) fala em 49% de vitórias e retorno entre -0,02 e +0,01, o que é impossível nestas regras. Dizer isso num slide, para que um agente com -0,05 não pareça mal treinado.
 - [ ] **Por que rede neural num problema de 704 estados:** a teórica diz que com poucos estados se usam métodos tabulares. Usamos rede porque o enunciado exige o SB3, que só tem métodos com aproximação. A política ótima da Tarefa H é a referência tabular.
 - [ ] **Curva de treino do DQN:** ele aprende a política gulosa, mas joga com ε durante o treino (o caso do Cliff Walking). Por isso as curvas vêm da avaliação periódica, não do log de treino.
 - [ ] **Desconto:** qual `gamma` foi usado e por quê (Tarefa G).
-- [ ] **Exploração:** ε-greedy no DQN, política estocástica + entropia no PPO, e o que o ajuste mostrou (Tarefa G).
+- [ ] **Exploração:** ε-greedy no DQN, política estocástica + entropia no PPO e no A2C, e o que o ajuste mostrou (Tarefa G).
