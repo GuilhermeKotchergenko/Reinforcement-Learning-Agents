@@ -1,5 +1,10 @@
 """Ajuste de hiperparâmetros (Tarefa G): um hiperparâmetro de cada vez em torno do padrão do SB3.
 
+Ao retomar, o script reconhece uma execução pelo nome do CSV e pelo número de mãos
+avaliadas. O orçamento de treino fica fora desta verificação e configurações diferentes
+de `confirm --ppo-hp` ou `--dqn-hp` partilham a tag `tune-chosen`. Use outro
+`--results-dir` quando mudar o orçamento ou a configuração escolhida.
+
 Comandos:
     grid       treina e avalia a grelha (padrão + uma configuração por valor alternativo)
     confirm    compara a configuração padrão com a escolhida noutro ambiente (ex.: double_down)
