@@ -241,17 +241,17 @@ Cada desafio tem uma intensidade `p` entre 0 e 1. Com `p = 0` o jogo é idêntic
 | **Empate é derrota** | Com probabilidade `p`, um empate vira derrota (-1) | O retorno cai cerca de `p` × taxa de empate (~9%); a política não muda porque o agente não sabe da regra |
 
 **Entregas**
-1. [ ] `blackjack/challenges.py` com:
-   - [ ] Um wrapper ou subclasse por desafio, cada um com parâmetro `p`.
-   - [ ] Os desafios que mudam como as cartas saem (trapaceiro, baralho viciado) sobrescrevem o sorteio usando `self.np_random`.
-   - [ ] **Com `p = 0`, chamar o sorteio original, sem consumir nenhum número aleatório a mais.** Sortear com pesos (`choice(deck, p=...)`) ou sortear "trapaceia ou não" gasta o gerador de outro jeito: com a mesma seed, `choice(deck)` e `choice(deck, p=uniforme)` dão cartas diferentes, e o teste de `p = 0` falha sem haver bug de lógica.
-   - [ ] `info["game_reward"]` no passo final, com o resultado já alterado pelo desafio.
-   - [ ] Um dicionário `CHALLENGES = {"cheating_dealer": ..., "stacked_deck": ..., "push_loses": ...}`, cada valor uma função `make(p, **kwargs) -> gym.Env` já com `FlattenObservation`. **Não** registrar em `ENVS`: desafios não são ambientes de treino.
-2. [ ] Em `blackjack/evaluate.py` (da Tarefa 0): opções `--challenge <nome>` e `--p <valor>`. O modelo treinado no ambiente `--env` é avaliado no ambiente do desafio. O arquivo de saída ganha o sufixo `_<challenge>_p<p>` (ex.: `results/eval/original_ppo_s0_cheating_dealer_p0.25.csv`) e as colunas `challenge` e `p`.
-3. [ ] `tests/test_challenges.py`:
-   - [ ] Com `p = 0`, cada desafio dá o mesmo resultado do original com a mesma seed.
-   - [ ] Dealer trapaceiro com `p = 1`: em 20 mil mãos, a taxa de estouro do dealer é menor que no original.
-   - [ ] Empate é derrota com `p = 1`: nenhum `game_reward` é 0.
+1. [x] `blackjack/challenges.py` com:
+   - [x] Um wrapper ou subclasse por desafio, cada um com parâmetro `p`.
+   - [x] Os desafios que mudam como as cartas saem (trapaceiro, baralho viciado) sobrescrevem o sorteio usando `self.np_random`.
+   - [x] **Com `p = 0`, chamar o sorteio original, sem consumir nenhum número aleatório a mais.** Sortear com pesos (`choice(deck, p=...)`) ou sortear "trapaceia ou não" gasta o gerador de outro jeito: com a mesma seed, `choice(deck)` e `choice(deck, p=uniforme)` dão cartas diferentes, e o teste de `p = 0` falha sem haver bug de lógica.
+   - [x] `info["game_reward"]` no passo final, com o resultado já alterado pelo desafio.
+   - [x] Um dicionário `CHALLENGES = {"cheating_dealer": ..., "stacked_deck": ..., "push_loses": ...}`, cada valor uma função `make(p, **kwargs) -> gym.Env` já com `FlattenObservation`. **Não** registrar em `ENVS`: desafios não são ambientes de treino.
+2. [x] Em `blackjack/evaluate.py` (da Tarefa 0): opções `--challenge <nome>` e `--p <valor>`. O modelo treinado no ambiente `--env` é avaliado no ambiente do desafio. O arquivo de saída ganha o sufixo `_<challenge>_p<p>` (ex.: `results/eval/original_ppo_s0_cheating_dealer_p0.25.csv`) e as colunas `challenge` e `p`.
+3. [x] `tests/test_challenges.py`:
+   - [x] Com `p = 0`, cada desafio dá o mesmo resultado do original com a mesma seed.
+   - [x] Dealer trapaceiro com `p = 1`: em 20 mil mãos, a taxa de estouro do dealer é menor que no original.
+   - [x] Empate é derrota com `p = 1`: nenhum `game_reward` é 0.
 
 **Experimento sugerido:** avaliar os modelos treinados no `original` com `p ∈ {0; 0,1; 0,25; 0,5}` em cada desafio, para PPO, DQN e basic strategy. O gráfico de retorno × `p` mostra qual agente é mais robusto.
 
