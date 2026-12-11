@@ -204,3 +204,35 @@ Mas o lucro ainda é negativo, e a culpa é da jogada, não da aposta (4000 sess
 A jogada do agente coincide com a ótima em 84% dos 560 estados alcançáveis (fase de jogo, true count 0). Cada mão mal jogada custa mais do que a contagem rende. A estratégia de aposta sozinha já lucra (3 erros padrão acima de 0).
 
 **Próximo passo:** treinos de 15 milhões de passos, para a jogada melhorar, sem vigilância (`gamma = 0,9`) e com vigilância (`casino`, `threshold = 0,3`, `gamma = 0,995`, como o plano manda para o treino com vigilância), ambos com `ent_coef = 0,01`.
+
+## Extra 4 (fora do plano): treinos de 15 milhões de passos
+
+Mesmo `ent_coef = 0,01` do Extra 3, três vezes mais passos. Sem vigilância (`gamma = 0,9`) e com a vigilância padrão (`casino`, `threshold = 0,3`, `gamma = 0,995`, como o plano manda para o treino com vigilância):
+
+```bash
+.venv/bin/python -m blackjack.train --env casino_unwatched --algo ppo --seed 0 --timesteps 15000000 --n-envs 8 --hp gamma=0.9 --hp ent_coef=0.01 --tag ent0.01-15m --eval-freq 500000 --eval-episodes 200
+.venv/bin/python -m blackjack.train --env casino --algo ppo --seed 0 --timesteps 15000000 --n-envs 8 --hp gamma=0.995 --hp ent_coef=0.01 --tag ent0.01-15m --eval-freq 500000 --eval-episodes 200
+.venv/bin/python -m blackjack.evaluate --env <ambiente> --algo ppo --seed 0 --episodes 4000 --tag ent0.01-15m [--stochastic]
+```
+
+4000 sessões, seed de avaliação 10000:
+
+| Treino | Avaliação | Lucro médio por sessão | Erro padrão | Expulsão | Mãos jogadas |
+| --- | --- | --- | --- | --- | --- |
+| Sem vigilância, 5M (Extra 3) | determinística | -0,88 | 0,18 | — | 300 |
+| Sem vigilância, 15M | determinística | -2,76 | 0,32 | — | 300 |
+| Sem vigilância, 15M: apostas do agente + jogada ótima | determinística | -1,32 | 0,32 | — | 300 |
+| Com vigilância, 15M | determinística | -0,57 | 0,15 | 100% | 34 |
+| Com vigilância, 15M | estocástica | -1,90 | 0,29 | — | — |
+| Com vigilância, 15M: apostas do agente + jogada ótima | determinística | -0,14 | 0,15 | 100% | 35 |
+| Referência: melhor regra fixa com vigilância (Extra 1) | — | +0,9 a +1,2 | 0,3 a 0,4 | ~100% | 42 a 51 |
+
+Jogada igual à ótima (fase de jogo, true count 0, 560 estados): 79% sem vigilância e 72% com vigilância, contra 84% no treino de 5M.
+
+Leitura:
+- **Mais passos pioraram o treino sem vigilância.** Com 5M, a aposta seguia a contagem (só +2 a +5). Com 15M, a política determinística aposta 1 ou 2 em contagens de -5 a +5, sem padrão claro. As apostas sozinhas, com a jogada ótima, já perdem (-1,32). A curva oscila entre -15 e -4 nos últimos 5 milhões de passos: o treino não convergiu e perdeu o que tinha aprendido.
+- **Com vigilância, o agente é expulso em todas as sessões** e ainda perde dinheiro. Ele não chegou à melhor regra fixa ("contar e ser pego", ~+1 por sessão). A aposta muda com a faixa de suspeita, mas sem um padrão que proteja da expulsão.
+- **A jogada não melhorou com mais passos** (72% a 79% contra 84%). A fase de jogo divide a rede com a fase de aposta, e o ruído das apostas grandes (até 8 × 2 por mão) domina o gradiente.
+- **Uma hipótese, não testada:** a observação de suspeita multiplica por 5 os estados da fase de aposta. Sem vigilância ela não carrega informação útil, e o agente gasta treino a aprender apostas diferentes para cada faixa.
+
+**Conclusão da Tarefa F:** com a vigilância padrão, não existe regra fixa que lucre sem ser pega (Extra 1), e o PPO, com 1 seed, também não encontrou a melhor regra que é pega. O caminho de aprendizagem que chegou mais perto foi o de 5M com `ent_coef = 0,01` (Extra 3): ele aprendeu a apostar com a contagem, mas não a jogar as mãos bem o bastante para lucrar.
