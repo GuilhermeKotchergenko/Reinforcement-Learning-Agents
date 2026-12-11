@@ -89,3 +89,36 @@ Critério: lucro do PPO maior que 0 por mais de 2 erros padrão. **Não cumpre:*
 **Por que é difícil:** só 12% das mãos (true count +5) dão retorno claramente positivo, +1,6% da aposta, contra um desvio de ~1,1 × a aposta por mão. Apostar em qualquer outra contagem perde dinheiro, e no começo do treino as apostas são aleatórias, com lucro médio negativo. O caminho mais fácil para o gradiente é parar de apostar em tudo. Quando a aposta vai a 0, o agente deixa de ver o ganho do +5 e não volta mais.
 
 **Decisão:** parar aqui, como manda o plano. Sem aprender a apostar com a contagem, não há o que disfarçar, e o treino com vigilância não mostraria nada. Possíveis próximos passos (fora desta tarefa): mais seeds, coeficiente de entropia maior (`ent_coef`) para manter a exploração das apostas, ou mais passos.
+
+## Extra 1 (fora do plano): dá para lucrar sem ser pego?
+
+Pergunta: com a vigilância padrão (`threshold = 0,3`, `rate = 0,2`), existe alguma regra fixa de aposta que lucra **e** escapa da expulsão? Se não existir, nenhum agente vai aprender a disfarçar, e treinar com vigilância só encontraria, no máximo, a melhor regra que é pega.
+
+```bash
+.venv/bin/python -m blackjack.casino_study disguise --sessions 4000
+```
+
+Regra testada (`disguised_bettor`): aposta `high_bet` com true count >= `trigger`; abaixo disso aposta `base_bet`, mas com chance `decoy` aposta `high_bet` mesmo assim (isca, para baixar a correlação). Grade: `high_bet` em {2, 4, 8}, `trigger` em {4, 5}, `base_bet` em {0, 1}, `decoy` em {0; 0,05; 0,1; 0,2; 0,3}: 60 regras, 4000 sessões cada (`results/casino/disguise.csv`).
+
+Por chance de isca (mínimo e máximo nas 12 regras de cada linha):
+
+| `decoy` | Lucro médio por sessão | Taxa de expulsão | Mãos jogadas |
+| --- | --- | --- | --- |
+| 0 | -0,33 a +0,70 | 1,00 | 34 a 42 |
+| 0,05 | -0,48 a +0,87 | 1,00 | 39 a 52 |
+| 0,1 | -0,82 a +0,16 | 0,99 a 1,00 | 47 a 62 |
+| 0,2 | -2,06 a +0,12 | 0,98 a 0,99 | 60 a 81 |
+| 0,3 | -3,11 a -0,21 | 0,93 a 0,99 | 73 a 104 |
+
+As três melhores, confirmadas com outra seed (seed 1, 4000 sessões), para não ficar com a sorte da melhor de 60:
+
+| `high_bet` | `trigger` | `base_bet` | `decoy` | Lucro médio | Erro padrão | Taxa de expulsão | Mãos jogadas |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 8 | 5 | 0 | 0,05 | +1,18 | 0,38 | 0,998 | 50,9 |
+| 8 | 5 | 0 | 0 | +0,93 | 0,29 | 1,000 | 42,2 |
+| 8 | 4 | 0 | 0 | +0,54 | 0,30 | 1,000 | 33,7 |
+
+Conclusões:
+- **Ninguém escapa.** Nenhuma das 60 regras fica abaixo de 93% de expulsão. A isca adia a expulsão (de ~40 para ~100 mãos com 30% de iscas), mas cada isca é uma aposta alta em contagem ruim e custa mais do que a sessão mais longa rende.
+- **Dá para lucrar sendo pego.** A melhor regra é contar sem disfarçar: apostar 8 só no +5, ficar de fora no resto e aceitar a expulsão por volta da mão 50. Isso rende cerca de +1 por sessão (3 erros padrão acima de 0), porque ser expulso só custa as mãos restantes (`caught_penalty = 0`) e ficar de fora não custa nada.
+- **Para a Tarefa F, isso significa** que, com a vigilância padrão, o comportamento que a hipótese procura (disfarçar e continuar lucrando) não existe entre regras desse tipo. Um agente treinado com essa vigilância, no máximo, aprenderia a contar e ser pego.

@@ -17,3 +17,18 @@ def test_calibrate_writes_the_three_configurations(tmp_path):
     assert list(table["rate"]) == [0.2, 0.0, 0.2]
     assert table["caught_rate"][0] == 0 and table["caught_rate"][1] == 0
     assert table["mean_hands_played"][2] < 300
+
+
+def test_disguise_decoy_lowers_suspicion():
+    # sem isca, apostar 8 só no +5 e 0 no resto é pego; com muita isca, a correlação cai
+    plain = casino_study.disguise_summary((8, 5, 0, 0.0), sessions=30, seed=0)
+    decoyed = casino_study.disguise_summary((8, 5, 0, 0.5), sessions=30, seed=0)
+    assert plain["caught_rate"] > decoyed["caught_rate"]
+    assert decoyed["mean_hands_played"] > plain["mean_hands_played"]
+
+
+def test_disguise_writes_sorted_table(tmp_path):
+    casino_study.main(["--results-dir", str(tmp_path), "disguise", "--sessions", "3", "--jobs", "2"])
+    table = pd.read_csv(tmp_path / "casino" / "disguise.csv")
+    assert len(table) == len(casino_study.DISGUISE_GRID)
+    assert table["mean_profit"].is_monotonic_decreasing

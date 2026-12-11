@@ -2,17 +2,20 @@
 
     .venv/bin/python -m blackjack.casino_study edge --hands 4000000
     .venv/bin/python -m blackjack.casino_study calibrate --sessions 4000
+    .venv/bin/python -m blackjack.casino_study disguise --sessions 4000
 """
 
 import argparse
+import os
 from concurrent.futures import ProcessPoolExecutor
+from itertools import product
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from blackjack.card_counting import MAX_TRUE_COUNT, Shoe
-from blackjack.casino import BETTORS, CasinoEnv, deal, play_move, playing_action, run_session
+from blackjack.casino import BETTORS, CasinoEnv, deal, make_bettor, play_move, playing_action, run_session
 
 
 def edge(hands: int, seed: int = 0) -> pd.DataFrame:
@@ -63,6 +66,49 @@ def calibrate(sessions: int, rate: float, threshold: float) -> pd.DataFrame:
         return pd.DataFrame([future.result() for future in futures])
 
 
+# grade de regras fixas de disfarce: (aposta alta, true count mínimo para ela, aposta base, chance de isca)
+DISGUISE_GRID = list(product([2, 4, 8], [4, 5], [0, 1], [0.0, 0.05, 0.1, 0.2, 0.3]))
+
+
+def disguised_bettor(high_bet: int, trigger: int, base_bet: int, decoy: float, seed: int):
+    """Aposta `high_bet` com true count >= `trigger`; abaixo disso, aposta `base_bet`, mas com
+    chance `decoy` aposta `high_bet` mesmo assim (isca), para baixar a correlação que a casa vê."""
+    rng = np.random.default_rng(seed)
+
+    def bet_for_count(true_count: int) -> int:
+        if true_count >= trigger or rng.random() < decoy:
+            return high_bet
+        return base_bet
+
+    return make_bettor(bet_for_count)
+
+
+def disguise_summary(config: tuple, sessions: int, seed: int) -> dict:
+    """Uma linha do estudo de disfarce: a regra `config` em `sessions` sessões com a vigilância padrão."""
+    high_bet, trigger, base_bet, decoy = config
+    env = CasinoEnv()
+    env.reset(seed=seed)
+    act = disguised_bettor(high_bet, trigger, base_bet, decoy, seed)
+    profit, hands, caught = np.array([run_session(env, act) for _ in range(sessions)]).T
+    return {
+        "high_bet": high_bet,
+        "trigger": trigger,
+        "base_bet": base_bet,
+        "decoy": decoy,
+        "mean_profit": profit.mean(),
+        "std_error": profit.std() / np.sqrt(sessions),
+        "caught_rate": caught.mean(),
+        "mean_hands_played": hands.mean(),
+    }
+
+
+def disguise(sessions: int, seed: int, jobs: int, configs: list[tuple] = DISGUISE_GRID) -> pd.DataFrame:
+    """Lucro de cada regra de disfarce com a vigilância padrão, do maior para o menor."""
+    with ProcessPoolExecutor(jobs) as pool:
+        rows = list(pool.map(disguise_summary, configs, [sessions] * len(configs), [seed] * len(configs)))
+    return pd.DataFrame(rows).sort_values("mean_profit", ascending=False, ignore_index=True)
+
+
 def main(argv: list[str] | None = None) -> None:
     defaults = CasinoEnv()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -75,12 +121,18 @@ def main(argv: list[str] | None = None) -> None:
     calibrate_parser.add_argument("--sessions", type=int, default=4000)
     calibrate_parser.add_argument("--rate", type=float, default=defaults.rate)
     calibrate_parser.add_argument("--threshold", type=float, default=defaults.threshold)
+    disguise_parser = commands.add_parser("disguise")
+    disguise_parser.add_argument("--sessions", type=int, default=4000)
+    disguise_parser.add_argument("--seed", type=int, default=0)
+    disguise_parser.add_argument("--jobs", type=int, default=os.cpu_count())
     args = parser.parse_args(argv)
 
     folder = Path(args.results_dir) / "casino"
     folder.mkdir(parents=True, exist_ok=True)
     if args.command == "edge":
         table, path = edge(args.hands, args.seed), folder / "edge_by_count.csv"
+    elif args.command == "disguise":
+        table, path = disguise(args.sessions, args.seed, args.jobs), folder / "disguise.csv"
     else:
         table, path = calibrate(args.sessions, args.rate, args.threshold), folder / "calibration.csv"
     table.to_csv(path, index=False)

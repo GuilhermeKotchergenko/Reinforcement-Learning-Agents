@@ -212,7 +212,7 @@ def make_casino_env(show_suspicion: bool = True, **kwargs) -> gym.Env:
     return FlattenObservation(CasinoEnv(show_suspicion=show_suspicion, **kwargs))
 
 
-def _bettor(bet_for_count):
+def make_bettor(bet_for_count):
     """Política `estado -> ação` que aposta por `bet_for_count(true_count)` e joga a política ótima."""
 
     def act(state) -> int:
@@ -224,8 +224,8 @@ def _bettor(bet_for_count):
     return act
 
 
-flat_bettor = _bettor(lambda true_count: 1)
-naive_counter = _bettor(lambda true_count: {3: 2, 4: 4, 5: 8}.get(true_count, 1))
+flat_bettor = make_bettor(lambda true_count: 1)
+naive_counter = make_bettor(lambda true_count: {3: 2, 4: 4, 5: 8}.get(true_count, 1))
 BETTORS = {"flat_bettor": flat_bettor, "naive_counter": naive_counter}
 
 
