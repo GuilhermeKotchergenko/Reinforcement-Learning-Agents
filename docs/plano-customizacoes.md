@@ -49,6 +49,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 - [ ] Hiperparâmetros dos algoritmos ficam nos padrões do SB3 em todas as tarefas, menos nas Tarefas G e J, que é onde o ajuste acontece.
 
 **Velocidade** (medido nesta máquina, 8 CPUs lógicas, ambiente `original`)
+- [ ] **A2C:** ~880 passos/s no `original` (medido em 11/12/2026, com 1 ambiente; PPO na mesma medição: ~1000). Atualizar a rede a cada 5 passos custa mais por passo que o PPO.
 - [ ] **Uma thread do torch por processo:** `train.py` e `evaluate.py` chamam `torch.set_num_threads(1)` logo no início. A rede é pequena e não ganha nada com mais threads (PPO: ~1000 passos/s com 1 ou com 4).
 - [ ] **Treinos em paralelo:** todo script que roda vários treinos (`tune.py`, `run_all.py`) roda um processo por treino, com `--jobs` (padrão: número de CPUs). Oito treinos ao mesmo tempo dão ~6500 passos/s no total, contra ~1000 em série.
 - [ ] **Nunca rodar em paralelo sem a linha das threads:** com as 4 threads padrão do torch, oito treinos simultâneos não terminaram 40 mil passos cada em 9 minutos. Com 1 thread, o mesmo trabalho levou 54 segundos.
