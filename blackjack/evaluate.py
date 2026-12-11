@@ -8,6 +8,7 @@ from stable_baselines3.common.base_class import BaseAlgorithm
 from blackjack.basic_strategy import basic_strategy_action
 from blackjack.challenges import CHALLENGES
 from blackjack.envs import ENVS
+from blackjack.optimal_policy import OPTIMAL, solve
 
 import gymnasium as gym
 import numpy as np
@@ -241,6 +242,38 @@ def build_basic_policy(
     return policy
 
 
+def build_optimal_policy(
+        env: gym.Env,
+        env_name: str,
+) -> Callable[[np.ndarray], int]:
+    """Constrói a política ótima (programação dinâmica, baralho infinito) de `OPTIMAL[env_name]`.
+
+    Raises:
+        ValueError: Se o ambiente não tiver solução exata em `OPTIMAL` (ex.: baralho finito).
+    """
+
+    if env_name not in OPTIMAL:
+        raise ValueError(
+            f"Optimal policy is only defined for {', '.join(OPTIMAL)}; got {env_name!r}."
+        )
+
+    optimal, _ = solve(**OPTIMAL[env_name])
+    states, observations = enumerate_observations(env)
+
+    # Sem o campo can_double (observação de 3 campos), vale a decisão depois da primeira carta;
+    # sem double down as duas só diferem no valor do natural, que para sempre.
+    # Estados inalcançáveis (soma < 4 ou > 21) ficam em "parar".
+    policy_table = {
+        obs.tobytes(): optimal.get(state if len(state) == 4 else (*state, 0), 0)
+        for state, obs in zip(states, observations)
+    }
+
+    def policy(obs: np.ndarray) -> int:
+        return policy_table[obs.tobytes()]
+
+    return policy
+
+
 def make_play_env(
         env: gym.Env,
         challenge: str | None,
@@ -381,8 +414,9 @@ def evaluate_basic(
         eval_seed: int = 10000,
         challenge: str | None = None,
         p: float | None = None,
+        policy_name: str = "basic",
 ) -> dict[str, float]:
-    """Avalia a estratégia básica num ambiente com a observação e as ações do original.
+    """Avalia uma política fixa: a estratégia básica ou a ótima (`policy_name="optimal"`).
 
     Args:
         env_name (str): Nome do ambiente.
@@ -391,12 +425,14 @@ def evaluate_basic(
         eval_seed (int): Seed utilizada na avaliação.
         challenge (str | None): Desafio de `CHALLENGES` onde a estratégia joga.
         p (float | None): Intensidade do desafio, entre 0 e 1.
+        policy_name (str): "basic" ou "optimal"; também é o `algo` no CSV.
 
     Returns:
         dict[str, float]: Métricas da avaliação.
 
     Raises:
-        ValueError: Se o ambiente tiver outra observação ou outras ações (ex.: double_down).
+        ValueError: Se a política não servir para o ambiente (ex.: basic no double_down,
+            optimal no finite_deck).
     """
 
     torch.set_num_threads(1)
@@ -405,7 +441,10 @@ def evaluate_basic(
     play_env = env
 
     try:
-        policy = build_basic_policy(env)
+        if policy_name == "optimal":
+            policy = build_optimal_policy(env, env_name)
+        else:
+            policy = build_basic_policy(env)
         play_env = make_play_env(env, challenge, p)
 
         returns = play_episodes(
@@ -419,7 +458,7 @@ def evaluate_basic(
 
         save_evaluation_results(
             env_name=env_name,
-            algo_name="basic",
+            algo_name=policy_name,
             seed=None,
             episodes=episodes,
             metrics=metrics,
@@ -472,8 +511,8 @@ def save_evaluation_results(
     eval_dir = results_dir / "eval"
     eval_dir.mkdir(parents=True, exist_ok=True)
 
-    if algo_name == "basic":
-        run_name = f"{env_name}_basic"
+    if algo_name in ("basic", "optimal"):
+        run_name = f"{env_name}_{algo_name}"
     else:
         run_name = make_run_name(env_name, algo_name, seed, tag)
 
@@ -577,7 +616,7 @@ def main() -> None:
     group = parser.add_mutually_exclusive_group(required=True)
 
     group.add_argument("--algo", choices=["ppo", "dqn", "a2c"])
-    group.add_argument("--policy", choices=["basic"])
+    group.add_argument("--policy", choices=["basic", "optimal"])
 
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--episodes", type=int, default=100000)
@@ -599,12 +638,12 @@ def main() -> None:
     if args.p is not None and not 0 <= args.p <= 1:
         parser.error("--p must be between 0 and 1")
 
-    if args.policy == "basic":
+    if args.policy is not None:
         if args.stochastic:
-            parser.error("Basic strategy does not support --stochastic.")
+            parser.error(f"Policy {args.policy!r} does not support --stochastic.")
 
         if args.tag is not None:
-            parser.error("Basic strategy does not support --tag.")
+            parser.error(f"Policy {args.policy!r} does not support --tag.")
 
         try:
             metrics = evaluate_basic(
@@ -613,6 +652,7 @@ def main() -> None:
                 eval_seed=args.eval_seed,
                 challenge=args.challenge,
                 p=args.p,
+                policy_name=args.policy,
             )
         except ValueError as error:
             parser.error(str(error))
