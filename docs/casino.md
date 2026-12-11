@@ -173,3 +173,34 @@ Leitura:
 - **Só em 0,9 dá para lucrar sem ser pego** (0,6% de expulsão, +2,5 por sessão). Em 0,7 e 0,8, as melhores regras ainda são expulsas em parte das sessões, mas lucram mesmo assim.
 - **O critério da Etapa 3** (`naive_counter` expulso antes de 150 mãos) vale até 0,7 e falha em 0,8 (214 mãos).
 - **Limite deste estudo:** a grade só tem regras de duas apostas (base e alta) com iscas aleatórias. Uma regra mais esperta pode lucrar mais, então os lucros acima são um piso do quanto cada vigilância deixa explorar, não um teto.
+
+## Extra 3 (fora do plano): bônus de exploração (`ent_coef`)
+
+O PPO da Etapa 4 parou de apostar aos 2,75 milhões de passos e não voltou mais. O mesmo treino com `ent_coef = 0,01` (bônus por manter a política espalhada entre as ações; o padrão do SB3 é 0) testa se o problema é falta de exploração:
+
+```bash
+.venv/bin/python -m blackjack.train --env casino_unwatched --algo ppo --seed 0 --timesteps 5000000 --n-envs 8 --hp gamma=0.9 --hp ent_coef=0.01 --tag ent0.01 --eval-freq 250000 --eval-episodes 200
+.venv/bin/python -m blackjack.evaluate --env casino_unwatched --algo ppo --seed 0 --episodes 4000 --tag ent0.01
+```
+
+Curva: em 0 de 500 mil a 4,25 milhões de passos (sem apostar), depois -6,1, -1,9 e -1,7 nos três últimos pontos. O agente voltou a apostar no fim do treino.
+
+Aposta da política determinística na fase de aposta (`results/policies/casino_unwatched_ppo_s0_ent0.01.csv`, suspeita 0):
+
+| True count | -5 | -4 | -3 | -2 | -1 | 0 | +1 | +2 | +3 | +4 | +5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Aposta | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 2 | 1 | 4 |
+| P(aposta > 0), estocástica | 0,07 | 0,37 | 0,04 | 0,06 | 0,09 | 0,29 | 0,43 | 0,61 | 0,95 | 0,94 | 0,79 |
+
+**Aprendeu a contar:** só aposta nos true counts de +2 a +5, exatamente onde o retorno é positivo (Etapa 1), e fica de fora no resto.
+
+Mas o lucro ainda é negativo, e a culpa é da jogada, não da aposta (4000 sessões, seed de avaliação 10000):
+
+| Política | Lucro médio por sessão | Erro padrão |
+| --- | --- | --- |
+| Agente (aposta e jogada dele) | -0,88 | 0,18 |
+| Apostas do agente + jogada ótima (Tarefa H) | **+0,51** | 0,17 |
+
+A jogada do agente coincide com a ótima em 84% dos 560 estados alcançáveis (fase de jogo, true count 0). Cada mão mal jogada custa mais do que a contagem rende. A estratégia de aposta sozinha já lucra (3 erros padrão acima de 0).
+
+**Próximo passo:** treinos de 15 milhões de passos, para a jogada melhorar, sem vigilância (`gamma = 0,9`) e com vigilância (`casino`, `threshold = 0,3`, `gamma = 0,995`, como o plano manda para o treino com vigilância), ambos com `ent_coef = 0,01`.
