@@ -442,14 +442,14 @@ A Etapa 1 mostra que contar dá lucro; não mostra que o agente consegue aprende
 
 **Entregas**
 1. [ ] `blackjack/optimal_policy.py` com:
-   - [ ] `solve(hit_penalty=0.0, dealer_hits_soft_17=False, allow_double=False, natural=False, gamma=1.0)`, que devolve a ação ótima por estado e o valor esperado do jogo. Calcula primeiro a distribuição do total final do dealer para cada carta aberta, depois resolve os estados do jogador do maior total para o menor.
-   - [ ] `OPTIMAL = {"original": ..., "hit_penalty": ..., "dealer_h17": ..., "double_down": ...}`: os argumentos de `solve` para cada ambiente.
+   - [x] `solve(hit_penalty=0.0, dealer_hits_soft_17=False, allow_double=False, natural=False, gamma=1.0)`, que devolve a ação ótima por estado e o valor esperado do jogo. Calcula primeiro a distribuição do total final do dealer para cada carta aberta, depois resolve os estados do jogador do maior total para o menor.
+   - [x] `OPTIMAL = {"original": ..., "hit_penalty": ..., "dealer_h17": ..., "double_down": ...}`: os argumentos de `solve` para cada ambiente.
 2. [ ] Em `blackjack/evaluate.py`: `--policy optimal`, que usa `OPTIMAL[env]`. A avaliação continua medindo pelo `game_reward`.
 3. [ ] `tests/test_optimal_policy.py`:
-   - [ ] No `original`, a política coincide com `basic_strategy_action` em todos os estados alcançáveis.
-   - [ ] O valor esperado do `original` fica entre -0,10 e 0,00, e a simulação de 200 mil mãos bate com ele (diferença < 0,01).
-   - [ ] Com `allow_double=True`, o valor esperado é maior que o do `original` e a ação em (11, dealer 6, sem ás) é dobrar.
-   - [ ] Com `hit_penalty=-0.1`, nenhum estado troca de "parar" para "pedir carta" em relação ao `original`.
+   - [x] No `original`, a política coincide com `basic_strategy_action` em todos os estados alcançáveis.
+   - [x] O valor esperado do `original` fica entre -0,10 e 0,00, e a simulação de 200 mil mãos bate com ele (diferença < 0,01).
+   - [x] Com `allow_double=True`, o valor esperado é maior que o do `original` e a ação em (11, dealer 6, sem ás) é dobrar.
+   - [x] Com `hit_penalty=-0.1`, nenhum estado troca de "parar" para "pedir carta" em relação ao `original`.
 
 **Valores de conferência** (calculados na auditoria de 03/12/2026; o teste pode exigir cada um com folga de 0,001):
 
