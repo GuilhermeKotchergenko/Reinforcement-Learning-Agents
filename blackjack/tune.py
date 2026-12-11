@@ -2,7 +2,7 @@
 
 Ao retomar, o script reconhece uma execução pelo nome do CSV e pelo número de mãos
 avaliadas. O orçamento de treino fica fora desta verificação e configurações diferentes
-de `confirm --ppo-hp` ou `--dqn-hp` partilham a tag `tune-chosen`. Use outro
+de `confirm --ppo-hp`, `--dqn-hp` ou `--a2c-hp` partilham a tag `tune-chosen`. Use outro
 `--results-dir` quando mudar o orçamento ou a configuração escolhida.
 
 Comandos:
@@ -51,6 +51,12 @@ GRID = {
         ("target_update_interval", 500),
         ("buffer_size", 50000),
     ],
+    "a2c": [
+        ("gamma", 1.0),
+        ("learning_rate", 1e-4),
+        ("ent_coef", 0.01),
+        ("n_steps", 32),
+    ],
 }
 
 DEFAULTS = {
@@ -63,6 +69,7 @@ DEFAULTS = {
         "target_update_interval": 10000,
         "buffer_size": 1000000,
     },
+    "a2c": {"gamma": 0.99, "learning_rate": 7e-4, "ent_coef": 0.0, "n_steps": 5},
 }
 
 TUNING_COLUMNS = ["env", "algo", "hp", "value", "seed", "mean_return"]
@@ -92,7 +99,7 @@ class Run:
         return make_run_name(self.env, self.algo, self.seed, self.tag)
 
 
-def grid_runs(env: str = "original", algos=("ppo", "dqn"), seeds: int = 3) -> list[Run]:
+def grid_runs(env: str = "original", algos=tuple(GRID), seeds: int = 3) -> list[Run]:
     """Configuração padrão mais uma por valor alternativo de GRID, para cada seed."""
 
     if len(set(algos)) != len(algos):
@@ -360,7 +367,7 @@ def report(results_dir: Path, env: str, alpha: float = 0.05) -> str:
         "| Algoritmo | Hiperparâmetro | Valor | Seeds | Média ± desvio | Dif. vs padrão (p.p.) | p (Welch) | Decisão |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
-    for algo in ("ppo", "dqn"):
+    for algo in GRID:
         default = groups.get((algo, "default", ""))
         if not default:
             continue
@@ -415,7 +422,7 @@ def agreement(results_dir: Path, env: str = "original") -> str:
         "| Algoritmo | Configuração | Média do retorno | Concordância sem ás usável | Concordância com ás usável |",
         "| --- | --- | --- | --- | --- |",
     ]
-    for algo in ("ppo", "dqn"):
+    for algo in GRID:
         configs = {key: values for key, values in groups.items() if key[0] == algo}
         if not configs:
             continue
@@ -471,7 +478,7 @@ def curves(results_dir: Path, env: str, points: list[int]) -> str:
         f"| Algoritmo | Configuração | {header} |",
         "| --- | --- | " + " | ".join("---" for _ in points) + " |",
     ]
-    order = sorted(configs, key=lambda key: (key[0] != "ppo", key[1] != "default", key[1], key[2]))
+    order = sorted(configs, key=lambda key: (list(GRID).index(key[0]), key[1] != "default", key[1], key[2]))
     for algo, hp, value in order:
         cells = []
         for point in points:
@@ -520,6 +527,8 @@ def main(argv: list[str] | None = None) -> int:
     confirm.add_argument("--dqn-hp", action="append", metavar="KEY=VALUE", help="valores escolhidos para o DQN")
     confirm.add_argument("--ppo-alt", action="append", metavar="KEY=VALUE", help="alternativa do PPO, comparada sozinha com o padrão")
     confirm.add_argument("--dqn-alt", action="append", metavar="KEY=VALUE", help="alternativa do DQN, comparada sozinha com o padrão")
+    confirm.add_argument("--a2c-hp", action="append", metavar="KEY=VALUE", help="valores escolhidos para o A2C")
+    confirm.add_argument("--a2c-alt", action="append", metavar="KEY=VALUE", help="alternativa do A2C, comparada sozinha com o padrão")
     add_run_args(confirm)
 
     for name, help_text in (("report", "tabela média ± desvio e p-valor"), ("agreement", "concordância com a basic strategy")):
@@ -554,13 +563,13 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(str(error))
     else:
         try:
-            chosen = {"ppo": parse_hp(args.ppo_hp), "dqn": parse_hp(args.dqn_hp)}
-            alternatives = {"ppo": parse_hp(args.ppo_alt), "dqn": parse_hp(args.dqn_alt)}
+            chosen = {algo: parse_hp(getattr(args, f"{algo}_hp")) for algo in GRID}
+            alternatives = {algo: parse_hp(getattr(args, f"{algo}_alt")) for algo in GRID}
         except ValueError as error:
             parser.error(str(error))
         runs = confirm_runs(args.env, chosen, args.seeds, alternatives)
         if not runs:
-            parser.error("nada a confirmar: indique --ppo-hp, --dqn-hp, --ppo-alt ou --dqn-alt")
+            parser.error("nada a confirmar: indique --<algo>-hp ou --<algo>-alt (ppo, dqn, a2c)")
 
     failed = run_all(
         runs,

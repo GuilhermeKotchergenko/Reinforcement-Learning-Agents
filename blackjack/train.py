@@ -5,7 +5,7 @@ import csv
 import gymnasium as gym
 import numpy as np
 
-from stable_baselines3 import PPO, DQN
+from stable_baselines3 import A2C, PPO, DQN
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.callbacks import BaseCallback
@@ -16,7 +16,8 @@ from blackjack.evaluate import build_policy_table, play_episodes, calculate_metr
 
 ALGORITHMS = {
     "ppo": PPO,
-    "dqn": DQN
+    "dqn": DQN,
+    "a2c": A2C,
 }
 
 
@@ -179,8 +180,9 @@ def train(
         raise ValueError("n_envs must be at least 1")
 
     # Mantém um único ambiente no DQN para garantir que a frequência das atualizações da rede é comparável entre experiências.
-    if algo_name == "dqn" and n_envs > 1:
-        raise ValueError("DQN only supports one environment in this project")
+    # No A2C também: com 1 ambiente, os três algoritmos veem o mesmo número de mãos por passo.
+    if algo_name in ("dqn", "a2c") and n_envs > 1:
+        raise ValueError(f"{algo_name.upper()} only supports one environment in this project")
 
     # Garante que os 2048 passos do PPO podem ser distribuídos igualmente pelos ambientes.
     if algo_name == "ppo" and 2048 % n_envs != 0:
