@@ -576,7 +576,7 @@ def main() -> None:
 
     group = parser.add_mutually_exclusive_group(required=True)
 
-    group.add_argument("--algo", choices=["ppo","dqn"])
+    group.add_argument("--algo", choices=["ppo", "dqn", "a2c"])
     group.add_argument("--policy", choices=["basic"])
 
     parser.add_argument("--seed", type=int, default=0)
