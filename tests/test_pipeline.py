@@ -505,4 +505,6 @@ def test_train_and_evaluate_every_env(tmp_path, env_name, algo_name):
     )
 
     assert (tmp_path / "eval" / f"{run_name}__stochastic.csv").exists()
-    assert -2.0 <= stochastic_metrics["mean_return"] <= 2.0
+    # Uma sessão de cassino (Tarefa F) soma até 300 mãos com aposta até 8, ×2 se dobrar.
+    limit = 2.0 * 8 * 300 if env_name.startswith("casino") else 2.0
+    assert -limit <= stochastic_metrics["mean_return"] <= limit
