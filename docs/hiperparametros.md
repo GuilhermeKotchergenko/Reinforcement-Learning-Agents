@@ -1,10 +1,12 @@
-# Ajuste de hiperparâmetros (Tarefa G)
+# Ajuste de hiperparâmetros (Tarefas G e J)
 
 *10/12/2026 · stable-baselines3 2.9.2, gymnasium 1.4.0, torch 2.15.0, Python 3.12*
 
 ## Resumo
 
 Mantemos **os valores padrão do SB3 em tudo, exceto no PPO no `double_down`**, onde a Tarefa I treina com `ent_coef` = 0 e 0,01. No ambiente `original`, nenhuma alternativa foi melhor do que o padrão: no PPO, duas foram significativamente piores (`gamma=1,0` e `ent_coef=0,01`); no DQN, todas ficaram dentro do ruído e, em média, abaixo do padrão. No `double_down`, o PPO com `ent_coef=0,01` foi melhor do que o padrão (+0,31 p.p., p = 0,0003). Por isso, na Tarefa I o PPO treina no `double_down` com os dois valores.
+
+O **A2C** (Tarefa J, 11/12/2026) passou pela mesma grelha. Nenhuma alternativa foi significativamente melhor do que o padrão, e ele fica com os valores padrão do SB3. É o pior dos três no `original` (−0,0609 por mão, contra −0,0458 do PPO e −0,0525 do DQN).
 
 ## Método
 
@@ -14,6 +16,7 @@ Mantemos **os valores padrão do SB3 em tudo, exceto no PPO no `double_down`**, 
 - **Critério, fixado antes de ver os resultados:** só se troca o padrão se a alternativa for melhor **e** o teste t de Welch sobre as 3 médias por seed der p < 0,05.
 - **Valores padrão:** conferidos no SB3 instalado (`tests/test_tune.py` falha se mudarem).
 - **Comandos:** `python -m blackjack.tune grid --jobs 8` (33 treinos, ~38 min num Ryzen 7 5700U), depois `report` e `agreement`. Os dados estão em `results/tuning.csv`.
+- **A2C (Tarefa J):** `python -m blackjack.tune grid --algos a2c --jobs 12` (15 treinos, ~14 min noutra máquina de 16 CPUs, com outros treinos a correr ao mesmo tempo). Mesmo orçamento, seeds e critério.
 - **Referência:** a melhor política possível no `original` vale cerca de −0,0431 por mão (valor da auditoria do plano; a Tarefa H vai reproduzi-lo).
 
 ## Resultados no ambiente `original`
@@ -33,6 +36,11 @@ Média ± desvio-padrão entre as 3 seeds do retorno médio por mão. A diferen�
 | DQN | `gamma` (padrão 0,99) | 1,0 | −0,0562 ± 0,0054 | −0,37 | 0,352 | manter padrão |
 | DQN | `learning_rate` (padrão 1e-4) | 1e-3 | −0,0550 ± 0,0048 | −0,25 | 0,457 | manter padrão |
 | DQN | `target_update_interval` (padrão 10 000) | 500 | −0,0558 ± 0,0031 | −0,33 | 0,199 | manter padrão |
+| A2C | (padrão) | | −0,0609 ± 0,0015 | | | |
+| A2C | `ent_coef` (padrão 0) | 0,01 | −0,0588 ± 0,0043 | +0,21 | 0,486 | manter padrão |
+| A2C | `gamma` (padrão 0,99) | 1,0 | −0,0603 ± 0,0052 | +0,07 | 0,848 | manter padrão |
+| A2C | `learning_rate` (padrão 7e-4) | 1e-4 | −0,1172 ± 0,0683 | −5,63 | 0,289 | manter padrão |
+| A2C | `n_steps` (padrão 5) | 32 | −0,0538 ± 0,0054 | +0,71 | 0,143 | manter padrão |
 
 ## Valores escolhidos
 
@@ -47,19 +55,25 @@ Média ± desvio-padrão entre as 3 seeds do retorno médio por mão. A diferen�
 | DQN | `exploration_final_eps` | 0,05 | Com 0,01 deu praticamente o mesmo (−0,07 p.p., p = 0,83). |
 | DQN | `target_update_interval` | 10 000 | Com 500 foi 0,33 p.p. pior (p = 0,20), e pior também no `double_down`: as 20 atualizações da rede-alvo em 200 mil passos não se mostraram um problema. |
 | DQN | `buffer_size` | 1 000 000 | Com 50 000 foi a maior perda da grelha (−1,01 p.p.), perto do limiar (p = 0,069). |
+| A2C | `gamma` | 0,99 | Com 1,0 deu praticamente o mesmo (+0,07 p.p., p = 0,85). |
+| A2C | `learning_rate` | 7e-4 | Com 1e-4 aprende devagar demais em 200 mil passos: −5,63 p.p., com desvio de 6,8 p.p. entre seeds (uma seed ficou longe das outras). |
+| A2C | `ent_coef` | 0 | Com 0,01 foi 0,21 p.p. melhor, dentro do ruído (p = 0,49). |
+| A2C | `n_steps` | 5 | Com 32 foi a maior melhoria (+0,71 p.p.), mas sem significância (p = 0,14); ver Ambiente customizado. |
 
 Ficar com o padrão é um resultado, não a falta dele. No PPO o desvio entre seeds é muito pequeno, o teste deteta diferenças de 0,2 p.p. e mostra que as alternativas são piores ou não são melhores. O padrão fica a 0,27 p.p. do ótimo, por isso há pouca margem para melhorar. No DQN nenhuma alternativa se mostrou melhor, mas a prova é mais fraca (ver Ressalvas).
 
 ## Exploração
 
-Percentagem dos estados alcançáveis em que a ação do agente coincide com a basic strategy, média das 3 seeds. São 280 estados de decisão: 180 sem ás usável (soma dura de 4 a 21 × 10 cartas do dealer) e 100 com ás usável (soma de 12 a 21 × 10). A melhor configuração de cada algoritmo é a padrão.
+Percentagem dos estados alcançáveis em que a ação do agente coincide com a basic strategy, média das 3 seeds. São 280 estados de decisão: 180 sem ás usável (soma dura de 4 a 21 × 10 cartas do dealer) e 100 com ás usável (soma de 12 a 21 × 10). No PPO e no DQN, a melhor configuração é a padrão. No A2C, a maior média é a de `n_steps=32`, embora a diferença não seja significativa.
 
 | Algoritmo | Configuração | Retorno médio | Sem ás usável | Com ás usável |
 | --- | --- | --- | --- | --- |
 | PPO | padrão (melhor) | −0,0458 | 96,9% | 96,7% |
 | DQN | padrão (melhor) | −0,0525 | 93,5% | 97,7% |
+| A2C | padrão | −0,0609 | 90,2% | 91,3% |
+| A2C | `n_steps=32` (maior média) | −0,0538 | 92,0% | 88,0% |
 
-A concordância com ás usável fica 0,2 p.p. abaixo da concordância sem ás no PPO e 4,2 p.p. acima no DQN. Estas percentagens descrevem as decisões da política final. A frequência de visita a cada estado durante o treino exigiria uma medição própria. O DQN difere da basic strategy em cerca de 12 dos 180 estados sem ás, e o PPO em cerca de 6 sem ás e 3 com ás.
+A concordância com ás usável fica 0,2 p.p. abaixo da concordância sem ás no PPO e 4,2 p.p. acima no DQN. Estas percentagens descrevem as decisões da política final. A frequência de visita a cada estado durante o treino exigiria uma medição própria. O DQN difere da basic strategy em cerca de 12 dos 180 estados sem ás, e o PPO em cerca de 6 sem ás e 3 com ás. O A2C padrão é o que mais se afasta: cerca de 18 estados sem ás e 9 com ás.
 
 ## Ambiente customizado (`double_down`)
 
@@ -78,6 +92,24 @@ Comando: `python -m blackjack.tune confirm --env double_down --ppo-alt ent_coef=
 
 - **PPO:** no `double_down`, `ent_coef=0,01` é melhor do que o padrão, ao contrário do `original`. Na Tarefa I, o PPO no `double_down` treina com os dois valores. Assim a comparação `original` contra `double_down` com o padrão continua limpa, e o efeito do `ent_coef` aparece em separado.
 - **DQN:** `target_update_interval=500` voltou a ser pior, e muito mais instável entre seeds (desvio de 1,29 p.p.). Fica o padrão.
+
+**A2C (Tarefa J).** A escolhida no `original` é a padrão, por isso a confirmação compara o padrão com a alternativa de maior média no `original`, `n_steps=32`:
+
+Comando: `python -m blackjack.tune confirm --env double_down --a2c-alt n_steps=32 --jobs 6` (6 treinos, ~6 min).
+
+| Algoritmo | Hiperparâmetro | Valor | Média ± desvio | Dif. vs padrão (p.p.) | p (Welch) | Decisão |
+| --- | --- | --- | --- | --- | --- | --- |
+| A2C | (padrão) | | −0,1037 ± 0,0685 | | | |
+| A2C | `n_steps` (padrão 5) | 32 | −0,1292 ± 0,0764 | −2,55 | 0,689 | manter padrão |
+
+Por seed: padrão −0,1827, −0,0681 e −0,0604; `n_steps=32` −0,0418, −0,1827 e −0,1632. O valor −0,1827 é o retorno de parar sempre: essas seeds não saíram da política inicial em 200 mil passos. Com 3 ações, o A2C fica preso muito mais vezes do que no `original`. A seed que aprendeu com `n_steps=32` (−0,0418) fica perto do PPO padrão (−0,0405), mas não há como separar a configuração da sorte da seed. Fica o padrão.
+
+Curvas no `double_down` (média ± desvio das 3 seeds):
+
+| Algoritmo | Configuração | 20k | 50k | 100k | 200k |
+| --- | --- | --- | --- | --- | --- |
+| A2C | padrão | −0,1922 ± 0,0010 | −0,1902 ± 0,0049 | −0,1607 ± 0,0520 | −0,1108 ± 0,0710 |
+| A2C | `n_steps=32` | −0,1928 ± 0,0000 | −0,1671 ± 0,0445 | −0,1452 ± 0,0754 | −0,1422 ± 0,0823 |
 
 Como análise de sensibilidade, emparelhámos os retornos do PPO no `double_down` pela seed de treino. Os ganhos de `ent_coef=0,01` sobre o padrão nas seeds 0, 1 e 2 foram 0,3619, 0,2405 e 0,3306 p.p. O teste t bilateral sobre as três diferenças dá t = 8,5464, com 2 graus de liberdade e p = 0,0134. A melhoria também satisfaz o limiar de 5% nesta análise. A decisão principal segue o critério de Welch definido no método.
 
@@ -100,6 +132,11 @@ Durante o treino, o `train.py` avalia o modelo a cada 10 mil passos em 10 mil m�
 | DQN | `gamma=1,0` | −0,0658 ± 0,0008 | −0,0706 ± 0,0031 | −0,0642 ± 0,0009 | −0,0642 ± 0,0114 |
 | DQN | `learning_rate=1e-3` | −0,0661 ± 0,0148 | −0,0686 ± 0,0036 | −0,0719 ± 0,0123 | −0,0633 ± 0,0025 |
 | DQN | `target_update_interval=500` | −0,0561 ± 0,0043 | −0,0578 ± 0,0023 | −0,0652 ± 0,0044 | −0,0626 ± 0,0016 |
+| A2C | padrão | −0,0679 ± 0,0036 | −0,0669 ± 0,0087 | −0,0796 ± 0,0108 | −0,0668 ± 0,0046 |
+| A2C | `ent_coef=0,01` | −0,1063 ± 0,0692 | −0,0667 ± 0,0035 | −0,0723 ± 0,0101 | −0,0630 ± 0,0062 |
+| A2C | `gamma=1,0` | −0,0763 ± 0,0067 | −0,0684 ± 0,0143 | −0,0553 ± 0,0053 | −0,0623 ± 0,0035 |
+| A2C | `learning_rate=1e-4` | −0,1928 ± 0,0000 | −0,1640 ± 0,0499 | −0,1438 ± 0,0802 | −0,1218 ± 0,0715 |
+| A2C | `n_steps=32` | −0,1113 ± 0,0708 | −0,0616 ± 0,0105 | −0,0651 ± 0,0113 | −0,0622 ± 0,0064 |
 
 **`double_down`**
 
@@ -117,6 +154,10 @@ Leitura:
 - **No DQN, `buffer_size=50 000` é igual ao padrão até aos 50 mil passos.** Até a memória encher, nenhuma jogada é descartada, por isso os dois treinos são o mesmo. `target_update_interval=500` está um pouco acima do padrão aos 20 e 50 mil passos (~0,6 p.p.), dentro do ruído, e a diferença desaparece aos 100 mil.
 
 ## Ressalvas
+
+- **O A2C é o pior dos três no `original` com o padrão** (−0,0609, contra −0,0458 do PPO e −0,0525 do DQN). É coerente com a hipótese da Tarefa J: sem *clipping* e com rodadas de 5 passos, cada atualização usa uma estimativa muito ruidosa do gradiente. Com `n_steps=32` (rodadas mais longas), chega a −0,0538, perto do DQN, mas a diferença para o padrão não é significativa com 3 seeds.
+- **O A2C precisa de mais passos ou de mais seeds no `double_down`.** Com 200 mil passos, 3 das 6 execuções ficaram presas em "parar sempre". Para a Tarefa I, os resultados do A2C no `double_down` com este orçamento dizem mais sobre a falha em sair da política inicial do que sobre a ação de dobrar.
+- **No A2C com `learning_rate=1e-4`, os 20 mil passos dão −0,1928 nas 3 seeds** (desvio 0): é exatamente o retorno de "parar sempre" nessas 10 mil mãos de avaliação. As 3 seeds começam presas nessa política. Com essa taxa, 200 mil passos não chegam para o agente sair dela de forma consistente.
 
 - **A prova no DQN é fraca.** Com 3 seeds e desvios de ~0,5 p.p. entre seeds nas alternativas, o teste só deteta diferenças acima de ~1 p.p. "Não significativo" não quer dizer "igual".
 - **`buffer_size=50 000` ficou perto do limiar** (p = 0,069). Com mais seeds poderia passar a ser significativamente pior; não há sinal de que seja melhor.
