@@ -39,14 +39,25 @@ def add_card(
 
     return total, usable_ace
 
-
+# Reutiliza distribuições já calculadas para o mesmo estado.
 @cache
 def dealer_distribution(
         total: int,
         usable_ace: bool,
         dealer_hits_soft_17: bool = False,
 ) -> dict[int, float]:
+    """Calcula a distribuição dos resultados finais do dealer.
 
+    Utiliza programação dinâmica com memoization para calcular as probabilidades de cada resultado num baralho infinito.
+
+    Args:
+        total (int): Soma atual das cartas do dealer.
+        usable_ace (bool): Indica se existe um ás a contar como 11.
+        dealer_hits_soft_17 (bool): Indica se o dealer deve pedir carta quando possui um 17 soft.
+
+    Returns:
+        dict[int, float]: Distribuição de probabilidades dos resultados finais, sendo 0 a representação de bust.
+    """
     if total > 21:
         return {0: 1.0}
 
