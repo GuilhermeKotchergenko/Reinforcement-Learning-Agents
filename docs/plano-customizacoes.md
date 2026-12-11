@@ -301,8 +301,8 @@ O teto é pequeno perto do ruído: +8 unidades por sessão contra um desvio de ~
 
 A tabela acima saiu de um script de auditoria, não do código do repositório. Esta etapa confirma que o `Shoe` e as regras implementadas dão o mesmo jogo.
 
-1. [ ] Usando o `Shoe` da Tarefa D e a política de `solve(allow_double=True, natural=True)` da Tarefa H, simular 4 milhões de mãos e medir o retorno médio **por true count** (de -5 a +5).
-2. [ ] **Se o true count +5 não der retorno positivo, ou algum true count ficar a mais de 4 erros padrão da tabela acima, parar aqui e reportar:** há uma diferença nas regras ou um bug no sapato.
+1. [x] Usando o `Shoe` da Tarefa D e a política de `solve(allow_double=True, natural=True)` da Tarefa H, simular 4 milhões de mãos e medir o retorno médio **por true count** (de -5 a +5).
+2. [x] **Se o true count +5 não der retorno positivo, ou algum true count ficar a mais de 4 erros padrão da tabela acima, parar aqui e reportar:** há uma diferença nas regras ou um bug no sapato.
 
 **Entregável**
 - [x] `blackjack/casino_study.py` com o comando `edge`: `.venv/bin/python -m blackjack.casino_study edge --hands 4000000`. Grava `results/casino/edge_by_count.csv` com `true_count, hands, mean_return, std_error`.
@@ -337,12 +337,12 @@ A tabela acima saiu de um script de auditoria, não do código do repositório. 
 **`info`:** `game_reward` (aposta × resultado) no fim de cada mão, `true_count`, `suspicion`, `bet` e `caught` (bool) em todo passo.
 
 **Entregas**
-1. [ ] `blackjack/casino.py` com a subclasse e `make_casino_env(show_suspicion=True, **kwargs)`, com `FlattenObservation`.
-2. [ ] Registro de **dois** ambientes em `ENVS`: `"casino"` e `"casino_hidden"` (`show_suspicion=False`).
-3. [ ] Políticas de referência em `blackjack/casino.py`, para comparar na avaliação. As duas jogam a política de `solve(allow_double=True, natural=True)` da Tarefa H:
+1. [x] `blackjack/casino.py` com a subclasse e `make_casino_env(show_suspicion=True, **kwargs)`, com `FlattenObservation`.
+2. [x] Registro de **dois** ambientes em `ENVS`: `"casino"` e `"casino_hidden"` (`show_suspicion=False`).
+3. [x] Políticas de referência em `blackjack/casino.py`, para comparar na avaliação. As duas jogam a política de `solve(allow_double=True, natural=True)` da Tarefa H:
    - [x] `flat_bettor`: aposta sempre 1.
    - [x] `naive_counter`: aposta 1 com true count ≤ 2, 2 com +3, 4 com +4 e 8 com +5. É a regra simulada na tabela de lucro acima.
-4. [ ] `tests/test_casino.py`:
+4. [x] `tests/test_casino.py`:
    - [x] A fase alterna certo: aposta → jogo → … → aposta.
    - [x] Aposta 0 não muda a recompensa, mas o sapato anda.
    - [x] Dobrar na primeira decisão encerra a mão com `game_reward` em aposta × {-2, 0, +2}.
@@ -443,11 +443,11 @@ A Etapa 1 mostra que contar dá lucro; não mostra que o agente consegue aprende
 **Por que existe:** com baralho infinito, as probabilidades de cada carta são conhecidas, então a política ótima sai exata por programação dinâmica, sem treino. Isso dá a referência "melhor possível" para cada ambiente customizado e resolve a pendência da Tarefa C (basic strategy com double down) sem digitar tabela à mão.
 
 **Entregas**
-1. [ ] `blackjack/optimal_policy.py` com:
+1. [x] `blackjack/optimal_policy.py` com:
    - [x] `solve(hit_penalty=0.0, dealer_hits_soft_17=False, allow_double=False, natural=False, gamma=1.0)`, que devolve a ação ótima por estado e o valor esperado do jogo. Calcula primeiro a distribuição do total final do dealer para cada carta aberta, depois resolve os estados do jogador do maior total para o menor.
    - [x] `OPTIMAL = {"original": ..., "hit_penalty": ..., "dealer_h17": ..., "double_down": ...}`: os argumentos de `solve` para cada ambiente.
-2. [ ] Em `blackjack/evaluate.py`: `--policy optimal`, que usa `OPTIMAL[env]`. A avaliação continua medindo pelo `game_reward`.
-3. [ ] `tests/test_optimal_policy.py`:
+2. [x] Em `blackjack/evaluate.py`: `--policy optimal`, que usa `OPTIMAL[env]`. A avaliação continua medindo pelo `game_reward`.
+3. [x] `tests/test_optimal_policy.py`:
    - [x] No `original`, a política coincide com `basic_strategy_action` em todos os estados alcançáveis.
    - [x] O valor esperado do `original` fica entre -0,10 e 0,00, e a simulação de 200 mil mãos bate com ele (diferença < 0,01).
    - [x] Com `allow_double=True`, o valor esperado é maior que o do `original` e a ação em (11, dealer 6, sem ás) é dobrar.
