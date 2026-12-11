@@ -95,7 +95,7 @@ Critério: lucro do PPO maior que 0 por mais de 2 erros padrão. **Não cumpre:*
 Pergunta: com a vigilância padrão (`threshold = 0,3`, `rate = 0,2`), existe alguma regra fixa de aposta que lucra **e** escapa da expulsão? Se não existir, nenhum agente vai aprender a disfarçar, e treinar com vigilância só encontraria, no máximo, a melhor regra que é pega.
 
 ```bash
-.venv/bin/python -m blackjack.casino_study disguise --sessions 4000
+.venv/bin/python -m blackjack.casino_study disguise --sessions 4000  # threshold padrão, 0,3
 ```
 
 Regra testada (`disguised_bettor`): aposta `high_bet` com true count >= `trigger`; abaixo disso aposta `base_bet`, mas com chance `decoy` aposta `high_bet` mesmo assim (isca, para baixar a correlação). Grade: `high_bet` em {2, 4, 8}, `trigger` em {4, 5}, `base_bet` em {0, 1}, `decoy` em {0; 0,05; 0,1; 0,2; 0,3}: 60 regras, 4000 sessões cada (`results/casino/disguise.csv`).
@@ -122,3 +122,32 @@ Conclusões:
 - **Ninguém escapa.** Nenhuma das 60 regras fica abaixo de 93% de expulsão. A isca adia a expulsão (de ~40 para ~100 mãos com 30% de iscas), mas cada isca é uma aposta alta em contagem ruim e custa mais do que a sessão mais longa rende.
 - **Dá para lucrar sendo pego.** A melhor regra é contar sem disfarçar: apostar 8 só no +5, ficar de fora no resto e aceitar a expulsão por volta da mão 50. Isso rende cerca de +1 por sessão (3 erros padrão acima de 0), porque ser expulso só custa as mãos restantes (`caught_penalty = 0`) e ficar de fora não custa nada.
 - **Para a Tarefa F, isso significa** que, com a vigilância padrão, o comportamento que a hipótese procura (disfarçar e continuar lucrando) não existe entre regras desse tipo. Um agente treinado com essa vigilância, no máximo, aprenderia a contar e ser pego.
+
+## Extra 2 (fora do plano): quanta vigilância o cassino precisa?
+
+Mesma grade de 60 regras do Extra 1, agora com `threshold` de 0,3 a 0,9 (`rate = 0,2`). Triagem com 1000 sessões por regra (`results/sweep/casino/disguise.csv`):
+
+```bash
+.venv/bin/python -m blackjack.casino_study --results-dir results/sweep disguise --sessions 1000 --thresholds 0.3 0.4 0.5 0.6 0.7 0.8 0.9
+```
+
+A melhor regra da triagem em cada threshold foi rejogada com 4000 sessões e outra seed (seed 1), junto com o `naive_counter` (`results/sweep/casino/confirm.csv`). A triagem superestima a melhor de 60 (sorte), e a confirmação corrige isso.
+
+| `threshold` | Melhor regra (`high_bet`, `trigger`, `base_bet`, `decoy`) | Lucro médio | Erro padrão | Expulsão | Mãos jogadas | `naive_counter`: lucro | `naive_counter`: expulsão | `naive_counter`: mãos |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0,3 | 8, 4, 0, 0 | +0,54 | 0,30 | 100% | 34 | +0,11 ± 0,28 | 100% | 30 |
+| 0,4 | 8, 4, 0, 0,1 | -0,15 | 0,51 | 100% | 60 | +0,38 ± 0,30 | 100% | 36 |
+| 0,5 | 8, 4, 0, 0,2 | +0,16 | 0,85 | 88% | 125 | +0,86 ± 0,34 | 100% | 48 |
+| 0,6 | 8, 5, 0, 0 | +1,71 | 0,48 | 91% | 114 | +0,87 ± 0,41 | 99% | 70 |
+| 0,7 | 8, 5, 0, 0,05 | +2,93 | 0,80 | 46% | 223 | +1,02 ± 0,54 | 90% | 120 |
+| 0,8 | 8, 4, 0, 0,1 | +1,99 | 1,08 | 18% | 270 | +0,59 ± 0,75 | 50% | 214 |
+| 0,9 | 8, 5, 0, 0,05 | +2,54 | 0,93 | 0,6% | 299 | +2,15 ± 0,84 | 4% | 293 |
+
+Referências sem vigilância: `naive_counter` +2,81 ± 0,86 (Etapa 4) e teto teórico de ~+8 por sessão (apostar 8 só nos true counts de retorno positivo, ver plano).
+
+Leitura:
+- **Até 0,5 o cassino está protegido.** Todo contador é expulso cedo, e o melhor lucro fica perto de 0. A exceção é a regra do Extra 1 em 0,3: contar sem disfarce e ser pego rende ~+1 por sessão.
+- **De 0,6 em diante, a casa perde o controle.** O lucro máximo sobe para +2 a +3 por sessão, perto do `naive_counter` sem vigilância.
+- **Só em 0,9 dá para lucrar sem ser pego** (0,6% de expulsão, +2,5 por sessão). Em 0,7 e 0,8, as melhores regras ainda são expulsas em parte das sessões, mas lucram mesmo assim.
+- **O critério da Etapa 3** (`naive_counter` expulso antes de 150 mãos) vale até 0,7 e falha em 0,8 (214 mãos).
+- **Limite deste estudo:** a grade só tem regras de duas apostas (base e alta) com iscas aleatórias. Uma regra mais esperta pode lucrar mais, então os lucros acima são um piso do quanto cada vigilância deixa explorar, não um teto.

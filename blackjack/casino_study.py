@@ -83,14 +83,15 @@ def disguised_bettor(high_bet: int, trigger: int, base_bet: int, decoy: float, s
     return make_bettor(bet_for_count)
 
 
-def disguise_summary(config: tuple, sessions: int, seed: int) -> dict:
-    """Uma linha do estudo de disfarce: a regra `config` em `sessions` sessões com a vigilância padrão."""
+def disguise_summary(config: tuple, sessions: int, seed: int, threshold: float = 0.3) -> dict:
+    """Uma linha do estudo de disfarce: a regra `config` em `sessions` sessões com o `threshold` dado."""
     high_bet, trigger, base_bet, decoy = config
-    env = CasinoEnv()
+    env = CasinoEnv(threshold=threshold)
     env.reset(seed=seed)
     act = disguised_bettor(high_bet, trigger, base_bet, decoy, seed)
     profit, hands, caught = np.array([run_session(env, act) for _ in range(sessions)]).T
     return {
+        "threshold": threshold,
         "high_bet": high_bet,
         "trigger": trigger,
         "base_bet": base_bet,
@@ -102,11 +103,20 @@ def disguise_summary(config: tuple, sessions: int, seed: int) -> dict:
     }
 
 
-def disguise(sessions: int, seed: int, jobs: int, configs: list[tuple] = DISGUISE_GRID) -> pd.DataFrame:
-    """Lucro de cada regra de disfarce com a vigilância padrão, do maior para o menor."""
+def disguise(
+    sessions: int,
+    seed: int,
+    jobs: int,
+    configs: list[tuple] = DISGUISE_GRID,
+    thresholds: list[float] = (0.3,),
+) -> pd.DataFrame:
+    """Lucro de cada regra de disfarce em cada `threshold`; dentro de cada um, do maior lucro para o menor."""
+    tasks = list(product(thresholds, configs))
     with ProcessPoolExecutor(jobs) as pool:
-        rows = list(pool.map(disguise_summary, configs, [sessions] * len(configs), [seed] * len(configs)))
-    return pd.DataFrame(rows).sort_values("mean_profit", ascending=False, ignore_index=True)
+        futures = [pool.submit(disguise_summary, config, sessions, seed, t) for t, config in tasks]
+        rows = [future.result() for future in futures]
+    table = pd.DataFrame(rows).sort_values(["threshold", "mean_profit"], ascending=[True, False])
+    return table.reset_index(drop=True)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -125,6 +135,7 @@ def main(argv: list[str] | None = None) -> None:
     disguise_parser.add_argument("--sessions", type=int, default=4000)
     disguise_parser.add_argument("--seed", type=int, default=0)
     disguise_parser.add_argument("--jobs", type=int, default=os.cpu_count())
+    disguise_parser.add_argument("--thresholds", type=float, nargs="+", default=[defaults.threshold])
     args = parser.parse_args(argv)
 
     folder = Path(args.results_dir) / "casino"
@@ -132,7 +143,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "edge":
         table, path = edge(args.hands, args.seed), folder / "edge_by_count.csv"
     elif args.command == "disguise":
-        table, path = disguise(args.sessions, args.seed, args.jobs), folder / "disguise.csv"
+        table, path = disguise(args.sessions, args.seed, args.jobs, thresholds=args.thresholds), folder / "disguise.csv"
     else:
         table, path = calibrate(args.sessions, args.rate, args.threshold), folder / "calibration.csv"
     table.to_csv(path, index=False)

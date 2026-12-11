@@ -28,7 +28,11 @@ def test_disguise_decoy_lowers_suspicion():
 
 
 def test_disguise_writes_sorted_table(tmp_path):
-    casino_study.main(["--results-dir", str(tmp_path), "disguise", "--sessions", "3", "--jobs", "2"])
+    casino_study.main(["--results-dir", str(tmp_path), "disguise", "--sessions", "3", "--jobs", "2",
+                       "--thresholds", "0.3", "1.0"])
     table = pd.read_csv(tmp_path / "casino" / "disguise.csv")
-    assert len(table) == len(casino_study.DISGUISE_GRID)
-    assert table["mean_profit"].is_monotonic_decreasing
+    assert len(table) == 2 * len(casino_study.DISGUISE_GRID)
+    for threshold, rows in table.groupby("threshold"):
+        assert rows["mean_profit"].is_monotonic_decreasing
+    # correlação nunca passa de 1: com threshold 1 ninguém é expulso
+    assert (table[table.threshold == 1.0]["caught_rate"] == 0).all()
