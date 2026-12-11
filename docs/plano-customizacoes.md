@@ -272,9 +272,9 @@ Cada desafio tem uma intensidade `p` entre 0 e 1. Com `p = 0` o jogo é idêntic
 
 Este ambiente **não** usa as regras puras do `Blackjack-v1`. Usa três mudanças a favor do jogador:
 
-- [ ] **Natural paga 3:2:** mão inicial de ás + 10 que ganha paga 1,5 × a aposta (a mesma regra de `natural=True` do Gymnasium).
-- [ ] **Double down:** a mesma regra da Tarefa C. Só na primeira decisão da mão; recebe exatamente 1 carta, o dealer joga, e o resultado vale ×2.
-- [ ] **Sapato de 2 baralhos, penetração de 85%:** os padrões do `Shoe` da Tarefa D.
+- [x] **Natural paga 3:2:** mão inicial de ás + 10 que ganha paga 1,5 × a aposta (a mesma regra de `natural=True` do Gymnasium).
+- [x] **Double down:** a mesma regra da Tarefa C. Só na primeira decisão da mão; recebe exatamente 1 carta, o dealer joga, e o resultado vale ×2.
+- [x] **Sapato de 2 baralhos, penetração de 85%:** os padrões do `Shoe` da Tarefa D.
 
 **Por quê:** com as regras puras, contar não dá lucro. Simulação de 48 milhões de mãos por configuração, com basic strategy: com 6 baralhos nenhum true count tem retorno positivo, com ou sem natural 3:2; com 2 baralhos e natural 3:2 só o true count +5 tem, e são +0,5% por mão. Nesse jogo o contador ingênuo perde mais que quem aposta sempre 1, e a melhor política é não apostar. Com double down e natural 3:2 a vantagem da casa cai de ~4,7% para ~1%, e a contagem alta passa a dar lucro.
 
@@ -305,34 +305,34 @@ A tabela acima saiu de um script de auditoria, não do código do repositório. 
 2. [ ] **Se o true count +5 não der retorno positivo, ou algum true count ficar a mais de 4 erros padrão da tabela acima, parar aqui e reportar:** há uma diferença nas regras ou um bug no sapato.
 
 **Entregável**
-- [ ] `blackjack/casino_study.py` com o comando `edge`: `.venv/bin/python -m blackjack.casino_study edge --hands 4000000`. Grava `results/casino/edge_by_count.csv` com `true_count, hands, mean_return, std_error`.
-- [ ] `docs/casino.md`, seção "Etapa 1": a tabela retorno × true count medida, ao lado da tabela deste plano, e a decisão (seguir ou parar).
+- [x] `blackjack/casino_study.py` com o comando `edge`: `.venv/bin/python -m blackjack.casino_study edge --hands 4000000`. Grava `results/casino/edge_by_count.csv` com `true_count, hands, mean_return, std_error`.
+- [x] `docs/casino.md`, seção "Etapa 1": a tabela retorno × true count medida, ao lado da tabela deste plano, e a decisão (seguir ou parar).
 
 **Verificação**
-- [ ] `tests/test_casino_study.py`: `edge` com 20 mil mãos gera o CSV com 11 linhas (true count de -5 a +5).
-- [ ] Critério para seguir: na tabela de `docs/casino.md`, o true count +5 tem `mean_return - 2 × std_error > 0`, e nenhum true count difere da tabela deste plano em mais de 4 × `std_error` (com 4 milhões de mãos, isso dá de 0,3 a 1,1 ponto, conforme a frequência do true count).
+- [x] `tests/test_casino_study.py`: `edge` com 20 mil mãos gera o CSV com 11 linhas (true count de -5 a +5).
+- [x] Critério para seguir: na tabela de `docs/casino.md`, o true count +5 tem `mean_return - 2 × std_error > 0`, e nenhum true count difere da tabela deste plano em mais de 4 × `std_error` (com 4 milhões de mãos, isso dá de 0,3 a 1,1 ponto, conforme a frequência do true count).
 
 ### Etapa 2 — Ambiente
 
 **Sessão:** um episódio é uma sessão no cassino: várias mãos seguidas no mesmo sapato (que reembaralha normalmente). A sessão acaba quando o agente é expulso (`terminated=True`) ou depois de `max_hands` mãos, padrão 300 (`truncated=True`; ver Convenções).
 
 **Duas fases por mão, com um único `Discrete(6)`** (o SB3 exige um só espaço de ações):
-- [ ] **Fase de aposta:** a ação escolhe a aposta em `bets = [0, 1, 2, 4, 6, 8]`. Aposta 0 = ficar de fora desta mão (o sapato anda mesmo assim, como se outro jogador jogasse).
-- [ ] **Fase de jogo:** `ação % 3`: 0 = parar, 1 = pedir carta, 2 = dobrar. São duas ações para cada jogada, então um agente novo não começa favorecendo nenhuma.
-- [ ] Dobrar depois da primeira decisão da mão é tratado como pedir carta, igual à Tarefa C.
+- [x] **Fase de aposta:** a ação escolhe a aposta em `bets = [0, 1, 2, 4, 6, 8]`. Aposta 0 = ficar de fora desta mão (o sapato anda mesmo assim, como se outro jogador jogasse).
+- [x] **Fase de jogo:** `ação % 3`: 0 = parar, 1 = pedir carta, 2 = dobrar. São duas ações para cada jogada, então um agente novo não começa favorecendo nenhuma.
+- [x] Dobrar depois da primeira decisão da mão é tratado como pedir carta, igual à Tarefa C.
 
 **Recompensa:** `aposta × resultado da mão` no passo final de cada mão; 0 nos demais passos. O resultado da mão fica em {-2, -1, 0, +1, +1,5, +2}. Ser expulso encerra a sessão; o custo é perder as mãos restantes. Parâmetro `caught_penalty` (padrão 0) para testar uma punição extra.
 
 **Vigilância da casa** (valores iniciais, confirmar na Etapa 3):
-- [ ] A casa guarda as últimas `window` mãos (padrão 30) com a aposta e o true count de cada uma. **Mãos com aposta 0 entram na janela**, com aposta 0: se ficassem de fora, apostar 0 na contagem ruim e 8 na boa daria uma janela de apostas todas iguais, correlação 0, e o agente nunca seria pego.
-- [ ] A partir de 10 mãos jogadas, calcula a correlação entre aposta e true count nessa janela. Se as apostas forem todas iguais, a correlação é 0.
-- [ ] A cada mão, a chance de expulsão é `min(1, rate × max(0, corr − threshold))`, com `threshold = 0,3` e `rate = 0,2`. Exemplo: correlação 0,8 → 10% de chance por mão.
+- [x] A casa guarda as últimas `window` mãos (padrão 30) com a aposta e o true count de cada uma. **Mãos com aposta 0 entram na janela**, com aposta 0: se ficassem de fora, apostar 0 na contagem ruim e 8 na boa daria uma janela de apostas todas iguais, correlação 0, e o agente nunca seria pego.
+- [x] A partir de 10 mãos jogadas, calcula a correlação entre aposta e true count nessa janela. Se as apostas forem todas iguais, a correlação é 0.
+- [x] A cada mão, a chance de expulsão é `min(1, rate × max(0, corr − threshold))`, com `threshold = 0,3` e `rate = 0,2`. Exemplo: correlação 0,8 → 10% de chance por mão.
 
 **Observação:** `(soma do jogador, carta do dealer, ás usável, can_double, true_count, fase, suspeita)`.
-- [ ] Na fase de aposta, soma, carta do dealer e `can_double` valem 0.
-- [ ] `can_double` (`Discrete(2)`) vale 1 só na primeira decisão da mão.
-- [ ] `suspeita` é a correlação atual dividida em 5 faixas (`Discrete(5)`).
-- [ ] Parâmetro `show_suspicion` (padrão `True`). Com `False`, o agente não vê a suspeita e tem que inferir o risco sozinho (variante mais difícil).
+- [x] Na fase de aposta, soma, carta do dealer e `can_double` valem 0.
+- [x] `can_double` (`Discrete(2)`) vale 1 só na primeira decisão da mão.
+- [x] `suspeita` é a correlação atual dividida em 5 faixas (`Discrete(5)`).
+- [x] Parâmetro `show_suspicion` (padrão `True`). Com `False`, o agente não vê a suspeita e tem que inferir o risco sozinho (variante mais difícil).
 
 **`info`:** `game_reward` (aposta × resultado) no fim de cada mão, `true_count`, `suspicion`, `bet` e `caught` (bool) em todo passo.
 
@@ -340,57 +340,59 @@ A tabela acima saiu de um script de auditoria, não do código do repositório. 
 1. [ ] `blackjack/casino.py` com a subclasse e `make_casino_env(show_suspicion=True, **kwargs)`, com `FlattenObservation`.
 2. [ ] Registro de **dois** ambientes em `ENVS`: `"casino"` e `"casino_hidden"` (`show_suspicion=False`).
 3. [ ] Políticas de referência em `blackjack/casino.py`, para comparar na avaliação. As duas jogam a política de `solve(allow_double=True, natural=True)` da Tarefa H:
-   - [ ] `flat_bettor`: aposta sempre 1.
-   - [ ] `naive_counter`: aposta 1 com true count ≤ 2, 2 com +3, 4 com +4 e 8 com +5. É a regra simulada na tabela de lucro acima.
+   - [x] `flat_bettor`: aposta sempre 1.
+   - [x] `naive_counter`: aposta 1 com true count ≤ 2, 2 com +3, 4 com +4 e 8 com +5. É a regra simulada na tabela de lucro acima.
 4. [ ] `tests/test_casino.py`:
-   - [ ] A fase alterna certo: aposta → jogo → … → aposta.
-   - [ ] Aposta 0 não muda a recompensa, mas o sapato anda.
-   - [ ] Dobrar na primeira decisão encerra a mão com `game_reward` em aposta × {-2, 0, +2}.
-   - [ ] Uma mão montada à mão com ás + 10 que ganha dá `game_reward` = aposta × 1,5.
-   - [ ] `flat_bettor` nunca é expulso (correlação 0).
-   - [ ] `naive_counter` em 50 sessões é expulso em pelo menos metade delas.
-   - [ ] Com `rate = 0`, ninguém é expulso.
-   - [ ] Chegar a `max_hands` devolve `truncated=True` e `terminated=False`; ser expulso devolve `terminated=True`.
+   - [x] A fase alterna certo: aposta → jogo → … → aposta.
+   - [x] Aposta 0 não muda a recompensa, mas o sapato anda.
+   - [x] Dobrar na primeira decisão encerra a mão com `game_reward` em aposta × {-2, 0, +2}.
+   - [x] Uma mão montada à mão com ás + 10 que ganha dá `game_reward` = aposta × 1,5.
+   - [x] `flat_bettor` nunca é expulso (correlação 0).
+   - [x] `naive_counter` em 50 sessões é expulso em pelo menos metade delas.
+   - [x] Com `rate = 0`, ninguém é expulso.
+   - [x] Chegar a `max_hands` devolve `truncated=True` e `terminated=False`; ser expulso devolve `terminated=True`.
 
 **Verificação:** o `pytest` passa e `"casino"` e `"casino_hidden"` aparecem em `ENVS` (o `check_env` e o teste de `game_reward` de `tests/test_envs.py` cobrem os dois).
 
 ### Etapa 3 — Confirmar a vigilância
 
 Rodar `flat_bettor` e `naive_counter` em 4000 sessões cada. A vigilância está boa quando:
-- [ ] `naive_counter` sem vigilância (`rate = 0`) lucra mais que `flat_bettor`;
-- [ ] `naive_counter` com vigilância é expulso, em média, antes da metade da sessão;
-- [ ] `flat_bettor` nunca é expulso.
+- [x] `naive_counter` sem vigilância (`rate = 0`) lucra mais que `flat_bettor`;
+- [x] `naive_counter` com vigilância é expulso, em média, antes da metade da sessão;
+- [x] `flat_bettor` nunca é expulso.
 
 Na simulação da auditoria, os valores iniciais (`threshold = 0,3`, `rate = 0,2`) já cumprem os três (ver tabela de lucro acima). Só ajustar se o ambiente implementado der outro resultado.
 
 **Entregável**
-- [ ] Comando `calibrate` em `blackjack/casino_study.py`: `.venv/bin/python -m blackjack.casino_study calibrate --sessions 4000`. Grava `results/casino/calibration.csv` com `policy, rate, threshold, mean_profit, std_error, caught_rate, mean_hands_played`.
-- [ ] Os valores finais de `threshold` e `rate` viram os padrões de `make_casino_env`.
-- [ ] `docs/casino.md`, seção "Etapa 3": a tabela de calibração e os valores escolhidos.
+- [x] Comando `calibrate` em `blackjack/casino_study.py`: `.venv/bin/python -m blackjack.casino_study calibrate --sessions 4000`. Grava `results/casino/calibration.csv` com `policy, rate, threshold, mean_profit, std_error, caught_rate, mean_hands_played`.
+- [x] Os valores finais de `threshold` e `rate` viram os padrões de `make_casino_env`.
+- [x] `docs/casino.md`, seção "Etapa 3": a tabela de calibração e os valores escolhidos.
 
 **Verificação** (números na tabela de `docs/casino.md`, com os padrões finais)
-- [ ] `naive_counter` com `rate = 0`: `mean_profit` maior que o do `flat_bettor` por mais de 2 erros padrão.
-- [ ] `naive_counter` com vigilância: `mean_hands_played` < 150 (metade de `max_hands`).
-- [ ] `flat_bettor`: `caught_rate` = 0.
+- [x] `naive_counter` com `rate = 0`: `mean_profit` maior que o do `flat_bettor` por mais de 2 erros padrão.
+- [x] `naive_counter` com vigilância: `mean_hands_played` < 150 (metade de `max_hands`).
+- [x] `flat_bettor`: `caught_rate` = 0.
 
 ### Etapa 4 — Verificar que dá para aprender (precisa da Tarefa 0)
 
 A Etapa 1 mostra que contar dá lucro; não mostra que o agente consegue aprender isso. A vantagem é de ~2% da aposta no true count +5, contra um desvio de ~1,1 × a aposta por mão, então o sinal é fraco.
 
-1. [ ] Treinar PPO **sem vigilância** (`rate = 0`) com 1 seed, `gamma = 0.9`, `--n-envs 8` e 5 milhões de passos (com 8 ambientes o PPO roda ~2× mais rápido; ver Tarefa 0). Sem vigilância a aposta só afeta a mão atual, que acaba em poucos passos; um desconto alto só soma ao retorno o ruído das mãos seguintes.
-2. [ ] Avaliar em 4000 sessões contra "não apostar nunca" (lucro 0), `flat_bettor` e `naive_counter`.
-3. [ ] **Se o agente não tiver lucro positivo, parar aqui e reportar.** Superar o `flat_bettor` não basta: quem aposta 0 em todas as mãos termina em 0 e supera o `flat_bettor` (-3,0) sem ter aprendido a contar. Sem aprender a apostar com a contagem, não há o que disfarçar, e o experimento com vigilância não mostra nada.
+1. [x] Treinar PPO **sem vigilância** (`rate = 0`) com 1 seed, `gamma = 0.9`, `--n-envs 8` e 5 milhões de passos (com 8 ambientes o PPO roda ~2× mais rápido; ver Tarefa 0). Sem vigilância a aposta só afeta a mão atual, que acaba em poucos passos; um desconto alto só soma ao retorno o ruído das mãos seguintes.
+2. [x] Avaliar em 4000 sessões contra "não apostar nunca" (lucro 0), `flat_bettor` e `naive_counter`.
+3. [x] **Se o agente não tiver lucro positivo, parar aqui e reportar.** Superar o `flat_bettor` não basta: quem aposta 0 em todas as mãos termina em 0 e supera o `flat_bettor` (-3,0) sem ter aprendido a contar. Sem aprender a apostar com a contagem, não há o que disfarçar, e o experimento com vigilância não mostra nada.
 
 **Entregável**
-- [ ] O comando exato de treino e o conteúdo do arquivo correspondente em `results/eval/`, copiados para `docs/casino.md`, seção "Etapa 4", junto com o lucro médio por sessão (± erro padrão) do PPO, do `flat_bettor` e do `naive_counter`, e a decisão (seguir ou parar).
+- [x] O comando exato de treino e o conteúdo do arquivo correspondente em `results/eval/`, copiados para `docs/casino.md`, seção "Etapa 4", junto com o lucro médio por sessão (± erro padrão) do PPO, do `flat_bettor` e do `naive_counter`, e a decisão (seguir ou parar).
 
 **Verificação**
-- [ ] Critério para seguir: lucro médio por sessão do PPO **maior que 0** por mais de 2 erros padrão.
-- [ ] A tabela de política (`results/policies/`) mostra aposta média crescente com o true count na fase de aposta; colar esse resumo (aposta média por true count) em `docs/casino.md`.
+- [x] Critério para seguir: lucro médio por sessão do PPO **maior que 0** por mais de 2 erros padrão.
+- [x] A tabela de política (`results/policies/`) mostra aposta média crescente com o true count na fase de aposta; colar esse resumo (aposta média por true count) em `docs/casino.md`.
 
 **Avaliação do agente final:** rodar o `evaluate.py` com e sem `--stochastic`. Apostar alto "às vezes" com contagem ruim é um comportamento aleatório de propósito, e `deterministic=True` o apaga. Só o PPO consegue aprender esse tipo de política; a do DQN é sempre gulosa. Registrar os dois resultados.
 
 **Fora do escopo:** split, seguro (insurance), rendição, treino completo com várias seeds (fica para o pipeline da Tarefa 0).
+
+**Resultado (11/12/2026):** a Etapa 4 mandou parar, porque o PPO aprendeu a nunca apostar (lucro 0); ver [casino.md](casino.md).
 
 **Pronto quando:** o `pytest` passa e `docs/casino.md` tem as seções das Etapas 1, 3 e 4 preenchidas, cada uma com a tabela e a decisão. Se uma etapa mandar parar, a tarefa termina ali, com `docs/casino.md` preenchido até aquela etapa.
 

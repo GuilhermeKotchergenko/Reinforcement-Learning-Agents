@@ -4,6 +4,7 @@ from blackjack.hit_penalty import make_hit_penalty_env
 from blackjack.dealer_h17 import make_dealer_h17_env
 from blackjack.double_down import make_double_down_env
 from blackjack.card_counting import make_card_counting_env
+from blackjack.casino import make_casino_env
 
 
 def make_env(**kwargs) -> gym.Env:
@@ -25,4 +26,7 @@ ENVS = {
     "double_down": make_double_down_env,
     "finite_deck": lambda **kw: make_card_counting_env(show_count=False, **kw),
     "card_counting": make_card_counting_env,
+    "casino": make_casino_env,
+    "casino_hidden": lambda **kw: make_casino_env(show_suspicion=False, **kw),
+    "casino_unwatched": lambda **kw: make_casino_env(rate=0.0, **kw),
 }

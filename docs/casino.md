@@ -1,0 +1,91 @@
+# Cassino: contar cartas sem ser pego (Tarefa F)
+
+Ambiente em [blackjack/casino.py](../blackjack/casino.py), estudos em [blackjack/casino_study.py](../blackjack/casino_study.py). Regras: natural paga 3:2, double down na primeira decisão, sapato de 2 baralhos com penetração de 85% (o `Shoe` da Tarefa D). As mãos são jogadas pela política de `solve(allow_double=True, natural=True)` da Tarefa H.
+
+## Etapa 1: retorno por true count
+
+```bash
+.venv/bin/python -m blackjack.casino_study edge --hands 4000000
+```
+
+De `results/casino/edge_by_count.csv` (4 milhões de mãos, seed 0, aposta 1, true count medido antes de distribuir a mão). A linha "Plano" é a tabela da auditoria em [plano-customizacoes.md](plano-customizacoes.md).
+
+| True count | -5 | -4 | -3 | -2 | -1 | 0 | +1 | +2 | +3 | +4 | +5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Plano (%) | -4,99 | -2,50 | -2,00 | -1,65 | -1,31 | -0,82 | -0,52 | +0,08 | +0,52 | +0,84 | +2,16 |
+| Medido (%) | -4,95 | -2,54 | -2,04 | -1,51 | -1,31 | -0,86 | -0,78 | +0,06 | +0,62 | +0,70 | +1,56 |
+| Erro padrão (pontos) | 0,16 | 0,27 | 0,23 | 0,18 | 0,16 | 0,13 | 0,16 | 0,19 | 0,23 | 0,26 | 0,16 |
+| Diferença (erros padrão) | +0,2 | -0,1 | -0,2 | +0,8 | +0,0 | -0,3 | -1,6 | -0,1 | +0,4 | -0,5 | -3,8 |
+| % das mãos (plano) | 13,5 | 4,1 | 6,0 | 8,5 | 11,4 | 16,2 | 10,7 | 7,7 | 5,6 | 3,8 | 12,6 |
+| % das mãos (medido) | 12,0 | 4,3 | 5,7 | 9,0 | 12,2 | 16,4 | 11,5 | 8,2 | 5,4 | 4,1 | 11,2 |
+
+Critérios:
+- True count +5: `mean_return - 2 × std_error` = +1,25% > 0. **Cumpre.**
+- Nenhum true count a mais de 4 erros padrão do plano. O pior é o +5, a 3,8. **Cumpre**, mas por pouco.
+
+**Por que o +5 e as frequências dos extremos ficam abaixo do plano:** o `Shoe` da Tarefa D rebaralha quando restam menos cartas que a reserva de uma mão completa. Com 2 baralhos, essa reserva é de 22 cartas, então o corte cai em ~79% do sapato, antes dos 85% (a regra está no plano, Tarefa D). As contagens extremas aparecem no fim do sapato, e esse fim é cortado. Com a mesma simulação e reserva de 12 cartas (corte nos 85%; 4 milhões de mãos, seed 1), o +5 dá +2,08% ± 0,15 e as frequências dos extremos ficam em 13,4% (-5) e 12,6% (+5), iguais às do plano. Então as regras e a contagem estão certas, e o `Shoe` não foi alterado.
+
+**Decisão:** seguir.
+
+## Etapa 3: calibração da vigilância
+
+```bash
+.venv/bin/python -m blackjack.casino_study calibrate --sessions 4000
+```
+
+De `results/casino/calibration.csv` (4000 sessões de até 300 mãos, seed 0).
+
+| Política | `rate` | `threshold` | Lucro médio | Erro padrão | Taxa de expulsão | Mãos jogadas |
+| --- | --- | --- | --- | --- | --- | --- |
+| `flat_bettor` | 0,2 | 0,3 | -2,99 | 0,30 | 0 | 300,0 |
+| `naive_counter` | 0 | 0,3 | +1,93 | 0,86 | 0 | 300,0 |
+| `naive_counter` | 0,2 | 0,3 | +0,03 | 0,28 | 1,00 | 29,7 |
+
+Critérios:
+- `naive_counter` sem vigilância lucra mais que `flat_bettor`: diferença de 4,91, com erro padrão de 0,92 (5,4 erros padrão). **Cumpre.**
+- `naive_counter` com vigilância joga em média 29,7 mãos, menos que 150. **Cumpre.**
+- `flat_bettor` nunca é expulso. **Cumpre.**
+
+Os números batem com a tabela de lucro do plano (+2,8 ± 0,9 sem vigilância; +0,2 e expulsão na mão 32 com vigilância).
+
+**Valores escolhidos:** `threshold = 0,3` e `rate = 0,2`, os valores iniciais, que continuam sendo os padrões de `CasinoEnv`.
+
+## Etapa 4: dá para aprender?
+
+Treino sem vigilância (`casino_unwatched`, que é `make_casino_env(rate=0.0)`):
+
+```bash
+.venv/bin/python -m blackjack.train --env casino_unwatched --algo ppo --seed 0 --timesteps 5000000 --n-envs 8 --hp gamma=0.9 --eval-freq 250000 --eval-episodes 200
+.venv/bin/python -m blackjack.evaluate --env casino_unwatched --algo ppo --seed 0 --episodes 4000
+```
+
+Conteúdo de `results/eval/casino_unwatched_ppo_s0.csv`:
+
+```
+env,algo,seed,episodes,eval_seed,tag,challenge,p,mean_return,std_return,win_rate,draw_rate,loss_rate
+casino_unwatched,ppo,0,4000,10000,,,,0.0,0.0,0.0,1.0,0.0
+```
+
+Lucro por sessão em 4000 sessões sem vigilância, todas com a mesma seed de avaliação (10000):
+
+| Política | Lucro médio por sessão | Erro padrão |
+| --- | --- | --- |
+| PPO (sem vigilância) | 0,00 | 0,00 |
+| Não apostar nunca | 0 | 0 |
+| `flat_bettor` | -2,88 | 0,29 |
+| `naive_counter` | +2,81 | 0,86 |
+
+Curva de aprendizagem (`results/curves/casino_unwatched_ppo_s0.csv`, 200 sessões por ponto): de -4,1 em 250 mil passos, oscila entre -3 e -0,1 até 2,5 milhões e fica em exatamente 0 de 2,75 milhões até o fim. A partir daí o agente não aposta mais.
+
+Aposta média do PPO por true count (fase de aposta, `results/policies/casino_unwatched_ppo_s0.csv`; igual em todas as faixas de suspeita e nas mãos de fato jogadas):
+
+| True count | -5 | -4 | -3 | -2 | -1 | 0 | +1 | +2 | +3 | +4 | +5 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Aposta média | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| P(aposta > 0), política estocástica, suspeita 0 | 0,0001 | 0,0000 | 0,0001 | 0,0000 | 0,0004 | 0,0000 | 0,0001 | 0,018 | 0,001 | 0,058 | 0,040 |
+
+Critério: lucro do PPO maior que 0 por mais de 2 erros padrão. **Não cumpre:** o PPO termina em 0 porque aprendeu a nunca apostar. Ele supera o `flat_bettor`, mas, como o plano avisa, isso não mostra que aprendeu a contar. Restou só um resquício do sinal: a política estocástica ainda aposta de 2% a 6% das vezes nos true counts de +2 a +5, contra quase 0 nos outros.
+
+**Por que é difícil:** só 12% das mãos (true count +5) dão retorno claramente positivo, +1,6% da aposta, contra um desvio de ~1,1 × a aposta por mão. Apostar em qualquer outra contagem perde dinheiro, e no começo do treino as apostas são aleatórias, com lucro médio negativo. O caminho mais fácil para o gradiente é parar de apostar em tudo. Quando a aposta vai a 0, o agente deixa de ver o ganho do +5 e não volta mais.
+
+**Decisão:** parar aqui, como manda o plano. Sem aprender a apostar com a contagem, não há o que disfarçar, e o treino com vigilância não mostraria nada. Possíveis próximos passos (fora desta tarefa): mais seeds, coeficiente de entropia maior (`ent_coef`) para manter a exploração das apostas, ou mais passos.
