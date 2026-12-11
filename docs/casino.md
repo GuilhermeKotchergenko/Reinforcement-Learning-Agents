@@ -125,6 +125,28 @@ Conclusões:
 
 ## Extra 2 (fora do plano): quanta vigilância o cassino precisa?
 
+### Como ler o `threshold`: é a tolerância da casa
+
+O `threshold` não mede o rigor da casa, e sim a tolerância: quanto mais alto, mais o jogador pode acompanhar a contagem antes de a casa começar a desconfiar. Na apresentação, vale chamá-lo de **"tolerância da casa"**, porque "limiar" soa como "nível de segurança", que é o contrário.
+
+A cada mão, a casa calcula a correlação entre aposta e true count nas últimas 30 mãos. Correlação 0 quer dizer que a aposta não tem relação com a contagem (quem aposta sempre 1, por exemplo). Correlação 1 quer dizer que a aposta sobe exatamente quando a contagem sobe. A chance de expulsão naquela mão é
+
+```
+chance = min(1; 0,2 × max(0; correlação − threshold))
+```
+
+e a casa só começa a desconfiar acima do `threshold`. Para um contador com correlação 0,8:
+
+| `threshold` | Conta | Chance de expulsão por mão |
+| --- | --- | --- |
+| 0,3 | 0,2 × (0,8 − 0,3) | 10%: expulso em poucas mãos |
+| 0,7 | 0,2 × (0,8 − 0,7) | 2%: dura bem mais |
+| 0,9 | 0,8 fica abaixo de 0,9 | 0%: nunca é expulso |
+
+Com 0,3 (o padrão), a casa desconfia de qualquer padrão: até um contador disfarçado passa de 0,3, e por isso ninguém escapa (Extra 1). Com 0,9, a casa só desconfia de quem é quase uma máquina de contar; o jogador pode seguir bastante a contagem, mantendo a correlação abaixo de 0,9, sem ser pego.
+
+### Resultados
+
 Mesma grade de 60 regras do Extra 1, agora com `threshold` de 0,3 a 0,9 (`rate = 0,2`). Triagem com 1000 sessões por regra (`results/sweep/casino/disguise.csv`):
 
 ```bash
