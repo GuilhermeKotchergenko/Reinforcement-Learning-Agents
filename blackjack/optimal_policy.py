@@ -1,3 +1,6 @@
+from functools import cache
+
+
 STAND, HIT, DOUBLE = 0, 1, 2
 
 # Probabilidades das cartas num baralho infinito.
@@ -35,3 +38,32 @@ def add_card(
         usable_ace = False
 
     return total, usable_ace
+
+
+@cache
+def dealer_distribution(
+        total: int,
+        usable_ace: bool,
+        dealer_hits_soft_17: bool = False,
+) -> dict[int, float]:
+
+    if total > 21:
+        return {0: 1.0}
+
+    if total >= 17:
+        if not (total == 17 and usable_ace and dealer_hits_soft_17):
+            return {total: 1.0}
+
+    distribution = {}
+
+    for card, probability in CARD_PROBABILITIES.items():
+
+        new_total, new_usable_ace = add_card(total, usable_ace, card)
+
+        outcomes = dealer_distribution(new_total,new_usable_ace,dealer_hits_soft_17)
+
+        for outcome, outcome_probability in outcomes.items():
+            distribution[outcome] = (distribution.get(outcome, 0.0) + probability * outcome_probability)
+
+    return distribution
+
