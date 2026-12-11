@@ -34,13 +34,14 @@ def test_ppo_multiple_events(tmp_path):
     assert model.n_steps == 512
 
 
-def test_dqn_multiple_events(tmp_path):
-    """Verifica se o DQN rejeita o trabalho com múltiplos ambientes."""
+@pytest.mark.parametrize("algo_name", ["dqn", "a2c"])
+def test_dqn_multiple_events(tmp_path, algo_name):
+    """Verifica se o DQN e o A2C rejeitam o trabalho com múltiplos ambientes."""
 
     with pytest.raises(ValueError):
         train(
             env_name="original",
-            algo_name="dqn",
+            algo_name=algo_name,
             seed=0,
             timesteps=1000,
             results_dir=tmp_path,
@@ -196,6 +197,7 @@ def test_basic_strategy_evaluation():
     [
         ("ppo", [500, 1000, 1500, 2000]),
         ("dqn", [500, 1000]),
+        ("a2c", [500, 1000]),
      ],
 )
 def test_learning_curve(tmp_path, algo_name, expected_timesteps):

@@ -2,7 +2,7 @@ import csv
 import sys
 
 import pytest
-from stable_baselines3 import DQN, PPO
+from stable_baselines3 import A2C, DQN, PPO
 
 from blackjack import evaluate, train
 from blackjack.evaluate import evaluate_model, make_run_name
@@ -114,6 +114,7 @@ def test_grid_has_one_config_per_alternative_value():
     runs = grid_runs("original", seeds=3)
     assert sum(r.algo == "ppo" for r in runs) == 12
     assert sum(r.algo == "dqn" for r in runs) == 21
+    assert sum(r.algo == "a2c" for r in runs) == 15
     assert len({r.run_name for r in runs}) == len(runs)  # nenhum ficheiro partilhado entre treinos
     # Cada alternativa muda um só hiperparâmetro; o padrão não muda nenhum.
     assert all(len(r.hyperparams) == (0 if r.hp == "default" else 1) for r in runs)
@@ -123,12 +124,18 @@ def test_grid_defaults_match_installed_sb3():
     # Os valores "padrão" da tabela do plano têm de ser os do SB3 instalado.
     import inspect
 
-    for algo, cls in (("ppo", PPO), ("dqn", DQN)):
+    for algo, cls in (("ppo", PPO), ("dqn", DQN), ("a2c", A2C)):
         params = inspect.signature(cls.__init__).parameters
         for hp, value in tune.DEFAULTS[algo].items():
             assert params[hp].default == value, (algo, hp)
         for hp, value in tune.GRID[algo]:
             assert value != params[hp].default
+
+
+def test_grid_a2c_alone_has_default_plus_four_alternatives():
+    runs = grid_runs(algos=("a2c",), seeds=1)
+    assert len(runs) == 5 and {r.algo for r in runs} == {"a2c"}
+    assert [r.hp for r in runs] == ["default", "gamma", "learning_rate", "ent_coef", "n_steps"]
 
 
 def test_confirm_runs_default_against_chosen():

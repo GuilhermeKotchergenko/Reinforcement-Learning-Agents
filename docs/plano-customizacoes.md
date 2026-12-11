@@ -49,6 +49,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 - [ ] Hiperparâmetros dos algoritmos ficam nos padrões do SB3 em todas as tarefas, menos nas Tarefas G e J, que é onde o ajuste acontece.
 
 **Velocidade** (medido nesta máquina, 8 CPUs lógicas, ambiente `original`)
+- [ ] **A2C:** ~880 passos/s no `original` (medido em 11/12/2026, com 1 ambiente; PPO na mesma medição: ~1000). Atualizar a rede a cada 5 passos custa mais por passo que o PPO.
 - [ ] **Uma thread do torch por processo:** `train.py` e `evaluate.py` chamam `torch.set_num_threads(1)` logo no início. A rede é pequena e não ganha nada com mais threads (PPO: ~1000 passos/s com 1 ou com 4).
 - [ ] **Treinos em paralelo:** todo script que roda vários treinos (`tune.py`, `run_all.py`) roda um processo por treino, com `--jobs` (padrão: número de CPUs). Oito treinos ao mesmo tempo dão ~6500 passos/s no total, contra ~1000 em série.
 - [ ] **Nunca rodar em paralelo sem a linha das threads:** com as 4 threads padrão do torch, oito treinos simultâneos não terminaram 40 mil passos cada em 9 minutos. Com 1 thread, o mesmo trabalho levou 54 segundos.
@@ -480,8 +481,8 @@ Os valores acima seguem as regras do `original` (`sab=True`; ver Convenções), 
 **Por que o A2C:** no SB3 base, só PPO, A2C e DQN aceitam ações discretas (DDPG, SAC e TD3 só funcionam com ações contínuas). Na taxonomia da OpenAI, o A2C fica na mesma família do PPO (otimização de política), mas o contraste existe: ele atualiza a rede a cada 5 passos (`n_steps=5`), uma vez por rodada, sem o *clipping* e sem as várias épocas do PPO. A pergunta que ele responde na apresentação é o que o PPO ganha com o *clipping* e as épocas extras num jogo de recompensa tão ruidosa. A alternativa de outra família seria o ARS (busca aleatória, do `sb3-contrib`), descartado por exigir uma dependência nova.
 
 **Entregas**
-1. [ ] `blackjack/train.py`: `"a2c": A2C` em `ALGORITHMS`, com os hiperparâmetros nos padrões do SB3. Com `--n-envs` maior que 1, terminar com erro, como no DQN: com 1 ambiente, os três algoritmos veem o mesmo número de mãos por passo.
-2. [ ] `blackjack/tune.py`: A2C em `GRID` e em `DEFAULTS`. Trocar as tuplas fixas `("ppo", "dqn")` por `tuple(GRID)` (padrão de `grid_runs`, laços do relatório e ordenação) e acrescentar `--a2c-hp` e `--a2c-alt` ao `confirm`. Antes, conferir os padrões na versão instalada do SB3 (na 2.9.2: `learning_rate=7e-4`, `n_steps=5`, `ent_coef=0.0`, `gamma=0.99`).
+1. [x] `blackjack/train.py`: `"a2c": A2C` em `ALGORITHMS`, com os hiperparâmetros nos padrões do SB3. Com `--n-envs` maior que 1, terminar com erro, como no DQN: com 1 ambiente, os três algoritmos veem o mesmo número de mãos por passo.
+2. [x] `blackjack/tune.py`: A2C em `GRID` e em `DEFAULTS`. Trocar as tuplas fixas `("ppo", "dqn")` por `tuple(GRID)` (padrão de `grid_runs`, laços do relatório e ordenação) e acrescentar `--a2c-hp` e `--a2c-alt` ao `confirm`. Antes, conferir os padrões na versão instalada do SB3 (na 2.9.2: `learning_rate=7e-4`, `n_steps=5`, `ent_coef=0.0`, `gamma=0.99`).
 
    | Hiperparâmetro | Valores (padrão em negrito) | Por que testar o valor alternativo |
    | --- | --- | --- |
@@ -489,18 +490,18 @@ Os valores acima seguem as regras do `original` (`sab=True`; ver Convenções), 
    | `learning_rate` | **7e-4**; 1e-4 | O padrão já é alto; com recompensa ruidosa, um passo menor pode estabilizar |
    | `ent_coef` | **0**; 0,01 | Foi o que ajudou o PPO no `double_down` |
    | `n_steps` | **5**; 32 | Rodada mais longa, estimativa do gradiente menos ruidosa |
-3. [ ] Rodar o `tune.py` só para o A2C, no `original` (5 configurações × 3 seeds = 15 linhas novas em `results/tuning.csv`). Depois, a confirmação no `double_down` com a configuração escolhida (ou, se a escolhida for a padrão, com uma alternativa explícita, como na Tarefa G).
-4. [ ] `docs/hiperparametros.md`: as linhas do A2C na tabela, a porcentagem de concordância com a basic strategy do melhor A2C na seção "Exploração" e o A2C na seção "Ambiente customizado".
-5. [ ] `docs/escolha-algoritmo.md`: tirar o A2C da tabela de descartados e dar a ele uma seção, como o PPO e o DQN têm, com o motivo acima.
-6. [ ] Testes:
-   - [ ] `tests/test_pipeline.py`: o treino de 1000 passos com A2C no `original` gera o `.zip`; com `--eval-freq 500 --eval-episodes 200`, a curva tem 2 linhas; com `--n-envs 4`, termina com erro.
-   - [ ] `tests/test_tune.py`: `grid_runs(algos=("a2c",), seeds=1)` devolve 5 execuções (a padrão mais 4 alternativas).
+3. [x] Rodar o `tune.py` só para o A2C, no `original` (5 configurações × 3 seeds = 15 linhas novas em `results/tuning.csv`). Depois, a confirmação no `double_down` com a configuração escolhida (ou, se a escolhida for a padrão, com uma alternativa explícita, como na Tarefa G).
+4. [x] `docs/hiperparametros.md`: as linhas do A2C na tabela, a porcentagem de concordância com a basic strategy do melhor A2C na seção "Exploração" e o A2C na seção "Ambiente customizado".
+5. [x] `docs/escolha-algoritmo.md`: tirar o A2C da tabela de descartados e dar a ele uma seção, como o PPO e o DQN têm, com o motivo acima.
+6. [x] Testes:
+   - [x] `tests/test_pipeline.py`: o treino de 1000 passos com A2C no `original` gera o `.zip`; com `--eval-freq 500 --eval-episodes 200`, a curva tem 2 linhas; com `--n-envs 4`, termina com erro.
+   - [x] `tests/test_tune.py`: `grid_runs(algos=("a2c",), seeds=1)` devolve 5 execuções (a padrão mais 4 alternativas).
 
 **Fora do escopo:** `--n-envs` no A2C; algoritmos do `sb3-contrib`.
 
 **Verificação**
-- [ ] O `pytest` passa.
-- [ ] Os passos/s do A2C no `original` estão medidos e anotados na seção Velocidade das Convenções. Rodadas de 5 passos atualizam a rede com muito mais frequência que o PPO, então ele deve ser mais lento por passo.
+- [x] O `pytest` passa.
+- [x] Os passos/s do A2C no `original` estão medidos e anotados na seção Velocidade das Convenções. Rodadas de 5 passos atualizam a rede com muito mais frequência que o PPO, então ele deve ser mais lento por passo.
 
 **Pronto quando:** as duas verificações valem e o `docs/hiperparametros.md` tem o A2C nas três seções.
 
