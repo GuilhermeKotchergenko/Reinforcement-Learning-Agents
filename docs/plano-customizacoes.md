@@ -542,7 +542,25 @@ Só começa depois que as Tarefas 0 e J e os ambientes escolhidos estiverem revi
 
 O enunciado pede uma apresentação que resuma os resultados. É a entrega final do trabalho.
 
-**Entregável:** `docs/apresentacao.pdf` (os slides exportados).
+**Entregável:** `docs/apresentacao.pptx` (editável), `docs/apresentacao.pdf` (os slides exportados) e `docs/guiao-apresentacao.md` (guião e perguntas prováveis).
+
+**Regras oficiais da cadeira (12/12/2026; prevalecem sobre o resto desta etapa)**
+
+A. Slides principais: no máximo 10, por esta ordem:
+- [ ] 1: título, com o ID do grupo (PL3_WG03).
+- [ ] 2 e 3: o ambiente `Blackjack-v1` original: estados, perceções (o que o agente observa e o que não vê, como a carta tapada do dealer), ações e recompensas.
+- [ ] 4: alterações ao ambiente (recompensa, regras, estado) e porquê.
+- [ ] 5: alterações às ações do agente (dobrar no `double_down`; escolher a aposta no casino).
+- [ ] 6: os três algoritmos (PPO, DQN, A2C), a família de cada um na taxonomia da OpenAI, o motivo da escolha e os hiperparâmetros com a razão. Assumir que o PPO e o A2C são da mesma família (otimização de política) e o DQN de outra (Q-learning), e justificar: no SB3 base só estes três aceitam ações discretas, e PPO contra A2C ajuda a ver o que acrescentam o *clipping* e as várias épocas por rodada.
+- [ ] 7 a 9: parte experimental e análise: método (seeds, passos, mãos, teste estatístico), customizado contra original (aprendizagem e desempenho final), eficácia e adequação de cada algoritmo, e o que as customizações implicam para o agente.
+- [ ] 10: conclusões, com análise crítica e trabalho futuro.
+
+B. Slides de reserva: no máximo 10, depois dos principais e marcados como reserva, para o que não couber:
+- [ ] tabelas completas com p-valores, mapas de política, curvas por ambiente, ajuste de hiperparâmetros, desafios da Tarefa E, caso de estudo do casino, exemplo detalhado de uma mão jogada pelo agente.
+
+C. Apresentação oral: no máximo 10 minutos, feita por uma só pessoa.
+- [ ] `docs/guiao-apresentacao.md`: o texto a dizer em cada slide principal e o tempo de cada um, a somar cerca de 9 minutos (~130 palavras por minuto).
+- [ ] Todos os membros têm de saber responder a perguntas: 10 a 15 perguntas prováveis do professor, com resposta curta e o slide de reserva que a apoia.
 
 **Verificação:** cada item que o enunciado lista tem pelo menos um slide:
 1. [ ] As modificações do ambiente (o que mudou e por quê).
