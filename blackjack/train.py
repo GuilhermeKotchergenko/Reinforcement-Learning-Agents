@@ -149,6 +149,7 @@ def train(
     eval_episodes: int = 10000,
     hyperparams: dict | None = None,
     tag: str | None = None,
+    eval_seed: int = 10000,
 ) -> Path:
     """Treina um agente de Blackjack e guarda o modelo treinado.
 
@@ -165,6 +166,7 @@ def train(
                 (Tarefa G); os que faltam ficam nos padrões do SB3.
             tag (str | None): Acrescentada ao nome de todos os ficheiros de saída, para não
                 sobrescrever a execução padrão.
+            eval_seed (int): Seed das mãos jogadas em cada ponto da curva de aprendizagem.
 
         Returns:
             Path: Caminho para o ficheiro do modelo treinado.
@@ -261,6 +263,7 @@ def train(
             curve_path=curve_path,
             eval_freq=eval_freq,
             eval_episodes=eval_episodes,
+            eval_seed=eval_seed,
         )
 
         model.learn(
