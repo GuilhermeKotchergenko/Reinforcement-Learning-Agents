@@ -11,4 +11,6 @@ matplotlib
 pandas
 tqdm
 ipykernel
+# executar o notebook de resultados sem abrir o Jupyter
+nbclient
 pytest
