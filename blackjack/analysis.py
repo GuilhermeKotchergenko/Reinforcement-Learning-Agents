@@ -8,6 +8,7 @@ vereditos estão em docs/resultados.md.
 import math
 from collections import Counter
 from contextlib import contextmanager
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -214,6 +215,53 @@ def majority_policy(policies: list[dict]) -> dict[tuple[int, ...], int]:
         state: min(Counter(p[state] for p in policies).items(), key=lambda item: (-item[1], item[0]))[0]
         for state in policies[0]
     }
+
+
+def exact_value(policy: dict, env_name: str) -> dict[str, float]:
+    """Valor exato de uma política no baralho infinito: retorno a dinheiro real e cartas pedidas por mão.
+
+    Faz a conta da programação dinâmica com as ações da política em vez das melhores, por isso não tem
+    a sorte das mãos. Só serve para os ambientes com solução exata (`OPTIMAL`). Dobrar não conta como
+    carta pedida, porque nenhum dos ambientes com penalidade tem essa ação.
+    """
+
+    rules = optimal_policy.OPTIMAL[env_name]
+    can_double = rules.get("allow_double", False)
+    cards = optimal_policy.CARD_PROBS
+    totals = {"game": 0.0, "hits": 0.0}
+    for dealer in range(1, 11):
+        final = optimal_policy.dealer_distribution(dealer, rules.get("dealer_hits_soft_17", False))
+
+        def stand(total):
+            return sum(p * ((total > d) - (total < d)) for d, p in final.items())
+
+        @lru_cache(maxsize=None)
+        def play(total, ace, first):
+            """(retorno, cartas pedidas) daqui até ao fim da mão."""
+            action = policy[(total, dealer, ace, int(first)) if can_double else (total, dealer, ace)]
+            if action == STAND:
+                if first and (total, ace) == (21, 1):  # natural: só empata com outro natural
+                    return 1.0 - optimal_policy.DEALER_NATURAL[dealer], 0.0
+                return stand(total), 0.0
+            game = hits = 0.0
+            for card, p in cards.items():
+                new_total, new_ace = optimal_policy._add(total, ace, card)
+                if new_total > 21:
+                    result = (-1.0, 0.0)
+                elif action == DOUBLE:
+                    result = (stand(new_total), 0.0)
+                else:
+                    result = play(new_total, new_ace, False)
+                game += p * result[0]
+                hits += p * result[1]
+            return (2 * game, 0.0) if action == DOUBLE else (game, 1.0 + hits)
+
+        for c1, p1 in cards.items():
+            for c2, p2 in cards.items():
+                game, hits = play(*optimal_policy._add(*optimal_policy._add(0, 0, c1), c2), True)
+                totals["game"] += cards[dealer] * p1 * p2 * game
+                totals["hits"] += cards[dealer] * p1 * p2 * hits
+    return totals
 
 
 @contextmanager

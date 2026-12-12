@@ -12,6 +12,7 @@ from blackjack.analysis import (
     curve_speed,
     double_fraction,
     env_reachable_states,
+    exact_value,
     majority_policy,
     mean_ci,
     optimal_table,
@@ -19,7 +20,7 @@ from blackjack.analysis import (
     t_quantile,
     verdict,
 )
-from blackjack.optimal_policy import solve
+from blackjack.optimal_policy import OPTIMAL, solve
 from blackjack.run_all import FinalRun
 
 
@@ -85,6 +86,19 @@ def test_stacked_deck_solution_leaves_the_original_untouched():
     assert value < value_0  # menos cartas 10 favorecem o dealer
     assert sum(policy.values()) >= sum(policy_0.values())  # e compensa pedir mais
     assert solve() == before
+
+
+@pytest.mark.parametrize("env", sorted(OPTIMAL))
+def test_exact_value_of_the_optimal_policy_matches_the_solver(env):
+    result = exact_value(optimal_table(env), env)
+    penalty = OPTIMAL[env].get("hit_penalty", 0.0)
+    assert result["game"] + penalty * result["hits"] == pytest.approx(solve(**OPTIMAL[env])[1], abs=1e-12)
+
+
+def test_exact_value_of_always_standing():
+    result = exact_value({state: 0 for state in env_reachable_states("original")}, "original")
+    assert result["hits"] == 0
+    assert result["game"] == pytest.approx(-0.1827, abs=0.002)  # retorno medido de "parar sempre" (hiperparametros.md)
 
 
 def test_curve_speed_requires_staying_close():
