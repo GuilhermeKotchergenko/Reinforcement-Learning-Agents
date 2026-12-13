@@ -1,0 +1,2 @@
+env,algo,seed,episodes,eval_seed,tag,challenge,p,mean_return,std_return,win_rate,draw_rate,loss_rate
+hit_penalty,optimal,,50000,10004,,,,-0.05766,0.9578806420426295,0.4316,0.07914,0.48926

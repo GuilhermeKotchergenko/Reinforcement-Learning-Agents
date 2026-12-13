@@ -1,0 +1,2 @@
+env,algo,seed,episodes,eval_seed,tag,challenge,p,mean_return,std_return,win_rate,draw_rate,loss_rate
+finite_deck,basic,,50000,10003,,,,-0.04342,0.9530449641019043,0.43338,0.08982,0.4768

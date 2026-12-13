@@ -17,6 +17,7 @@ O **A2C** (Tarefa J, 11/12/2026) passou pela mesma grelha. Nenhuma alternativa f
 - **Valores padrão:** conferidos no SB3 instalado (`tests/test_tune.py` falha se mudarem).
 - **Comandos:** `python -m blackjack.tune grid --jobs 8` (33 treinos, ~38 min num Ryzen 7 5700U), depois `report` e `agreement`. Os dados estão em `results/tuning.csv`.
 - **A2C (Tarefa J):** `python -m blackjack.tune grid --algos a2c --jobs 12` (15 treinos, ~14 min noutra máquina de 16 CPUs, com outros treinos a correr ao mesmo tempo). Mesmo orçamento, seeds e critério.
+- **Nota (13/12/2026), dados do A2C:** os dados em bruto do ajuste do A2C (as 15 execuções no `original` e as 6 no `double_down`) já não estão nesta máquina, nem o `results/tuning.csv` que os juntava. Ficaram só os valores resumidos desta página. Os resultados finais da Tarefa I não usam esses dados.
 - **Referência:** a melhor política possível no `original` vale cerca de −0,0431 por mão (valor da auditoria do plano; a Tarefa H vai reproduzi-lo).
 
 ## Resultados no ambiente `original`

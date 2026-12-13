@@ -1,0 +1,2 @@
+env,algo,seed,episodes,eval_seed,tag,challenge,p,mean_return,std_return,win_rate,draw_rate,loss_rate
+dealer_h17,dqn,3,1000000,10003,,,,-0.054967,0.949611304119217,0.424908,0.095217,0.479875

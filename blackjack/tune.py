@@ -169,14 +169,20 @@ def is_done(results_dir: Path, run: Run, episodes: int) -> bool:
     return row is not None and int(row["episodes"]) == episodes
 
 
-def run_one(run: Run, timesteps: int, episodes: int, results_dir: Path, log_dir: Path) -> str:
-    """Treina e avalia uma execução. Corre num processo próprio, com a saída no seu log."""
+def redirect_output(log_path: Path) -> None:
+    """Passa a saída deste processo para o seu log."""
 
-    log_dir.mkdir(parents=True, exist_ok=True)
-    log = open(log_dir / f"{run.run_name}.log", "w", encoding="utf-8")
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log = open(log_path, "w", encoding="utf-8")
     # Redireciona os descritores do processo (não só o sys.stdout), para apanhar tudo o que o SB3 e o torch escrevem.
     os.dup2(log.fileno(), sys.stdout.fileno())
     os.dup2(log.fileno(), sys.stderr.fileno())
+
+
+def run_one(run: Run, timesteps: int, episodes: int, results_dir: Path, log_dir: Path) -> str:
+    """Treina e avalia uma execução. Corre num processo próprio, com a saída no seu log."""
+
+    redirect_output(log_dir / f"{run.run_name}.log")
 
     from blackjack.evaluate import evaluate_model
     from blackjack.train import train
@@ -188,6 +194,40 @@ def run_one(run: Run, timesteps: int, episodes: int, results_dir: Path, log_dir:
     print(f"mean_return={metrics['mean_return']:.5f}", flush=True)
     sys.stdout.flush()
     return run.run_name
+
+
+def run_parallel(pending: list, worker, args: tuple, jobs: int, log_dir: Path, status) -> list:
+    """Corre `worker(tarefa, *args)` para cada tarefa, `jobs` de cada vez, e devolve as que falharam.
+
+    Cada tarefa tem um `run_name`, que dá o nome ao log. `status(tarefa)` devolve o texto a mostrar
+    quando ela acaba.
+    """
+
+    failed = []
+    if not pending:
+        return failed
+
+    start = time.time()
+    # spawn e max_tasks_per_child=1: um processo novo por treino, sem herdar o estado do torch do processo principal.
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=jobs, mp_context=context, max_tasks_per_child=1) as pool:
+        futures = {pool.submit(worker, task, *args): task for task in pending}
+        for done, future in enumerate(as_completed(futures), start=1):
+            task = futures[future]
+            elapsed = time.time() - start
+            eta = elapsed / done * (len(pending) - done)
+            try:
+                future.result()
+                text = status(task)
+            except Exception as error:  # uma tarefa que falha não para as outras
+                failed.append(task)
+                text = f"FALHOU: {error!r} (ver {log_dir / (task.run_name + '.log')})"
+            print(
+                f"[{done}/{len(pending)}] {task.run_name} {text} | "
+                f"{elapsed / 60:.1f} min, faltam ~{eta / 60:.0f} min",
+                flush=True,
+            )
+    return failed
 
 
 def run_all(
@@ -204,34 +244,14 @@ def run_all(
     skipped = len(runs) - len(pending)
     print(f"{len(runs)} treinos: {skipped} já feitos, {len(pending)} a correr com {jobs} em paralelo", flush=True)
 
-    failed = []
-    if not pending:
-        return failed
-
-    start = time.time()
-    # spawn e max_tasks_per_child=1: um processo novo por treino, sem herdar o estado do torch do processo principal.
-    context = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(max_workers=jobs, mp_context=context, max_tasks_per_child=1) as pool:
-        futures = {
-            pool.submit(run_one, run, timesteps, episodes, results_dir, log_dir): run for run in pending
-        }
-        for done, future in enumerate(as_completed(futures), start=1):
-            run = futures[future]
-            elapsed = time.time() - start
-            eta = elapsed / done * (len(pending) - done)
-            try:
-                future.result()
-                row = read_eval(results_dir, run)
-                status = f"mean_return={float(row['mean_return']):+.4f}"
-            except Exception as error:  # um treino que falha não para os outros
-                failed.append(run)
-                status = f"FALHOU: {error!r} (ver {log_dir / (run.run_name + '.log')})"
-            print(
-                f"[{done}/{len(pending)}] {run.run_name} {status} | "
-                f"{elapsed / 60:.1f} min, faltam ~{eta / 60:.0f} min",
-                flush=True,
-            )
-    return failed
+    return run_parallel(
+        pending,
+        run_one,
+        (timesteps, episodes, results_dir, log_dir),
+        jobs,
+        log_dir,
+        status=lambda run: f"mean_return={float(read_eval(results_dir, run)['mean_return']):+.4f}",
+    )
 
 
 def update_tuning_csv(results_dir: Path, runs: list[Run]) -> Path:

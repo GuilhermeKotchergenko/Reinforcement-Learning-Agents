@@ -25,7 +25,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 ## Convenções (valem para todas as tarefas)
 
 **Ambiente de trabalho**
-- [ ] Python 3.14 na `.venv`. Rode tudo com `.venv/bin/python`. Dependências em `requirements.txt` (instale com `uv pip install -r requirements.txt`).
+- [ ] Python 3.12.3 na `.venv` (crie-a com `python3.12 -m venv .venv`). Rode tudo com `.venv/bin/python`. Dependências em `requirements.txt` (instale com `.venv/bin/python -m pip install -r requirements.txt`).
 - [ ] Cada agente trabalha no próprio branch: `feat/<nome-da-tarefa>` (ex.: `feat/hit-penalty`). Não faça merge na `main`.
 - [ ] Testes: `.venv/bin/python -m pytest`. Todos precisam passar antes de entregar.
 
@@ -516,8 +516,8 @@ Só começa depois que as Tarefas 0 e J e os ambientes escolhidos estiverem revi
 **Entregável:** `blackjack/run_all.py`, que treina e avalia 5 seeds × {PPO, A2C, DQN} × todos os ambientes de `ENVS` (opção `--envs` para escolher), pulando o que já tem modelo salvo. Roda um processo por treino, `--jobs` de cada vez (padrão: número de CPUs; ver Convenções, Velocidade). Avalia também `--policy basic` e, onde existir, `--policy optimal`. No `double_down`, o PPO treina com os padrões e também com `ent_coef=0.01` (resultado da Tarefa G), numa execução com tag própria, para separar o efeito do ambiente do efeito do hiperparâmetro. O mesmo vale para o A2C, se a confirmação da Tarefa J escolher um valor diferente do padrão.
 
 **Verificação**
-- [ ] `tests/test_run_all.py`: com `--envs original --seeds 2 --timesteps 1000`, gera 6 modelos e 6 arquivos de agente em `results/eval/`, tanto com `--jobs 1` quanto com `--jobs 4`; rodar de novo não treina nada.
-- [ ] Depois da execução completa: `results/eval/` tem 15 arquivos de agente por ambiente (5 seeds × 3 algoritmos) e existe um CSV de curva e um de política para cada um.
+- [x] `tests/test_run_all.py`: com `--envs original --seeds 2 --timesteps 1000`, gera 6 modelos e 6 arquivos de agente em `results/eval/`, tanto com `--jobs 1` quanto com `--jobs 4`; rodar de novo não treina nada.
+- [x] Depois da execução completa: `results/eval/` tem 15 arquivos de agente por ambiente (5 seeds × 3 algoritmos) e existe um CSV de curva e um de política para cada um.
 
 ### Etapa 2 — Gráficos
 
@@ -526,35 +526,53 @@ Só começa depois que as Tarefas 0 e J e os ambientes escolhidos estiverem revi
 **Verificação:** "Run All" roda sem erro num kernel limpo, e `docs/figuras/` tem os três gráficos abaixo para cada ambiente.
 
 **Gráficos mínimos por ambiente**
-1. [ ] Curva de aprendizado (de `results/curves/`), média ± desvio das 5 seeds, PPO, A2C e DQN no mesmo gráfico.
-2. [ ] Retorno final com intervalo de confiança, ao lado da referência (política ótima da Tarefa H ou basic strategy).
-3. [ ] Mapa de política (soma do jogador × carta do dealer, um para cada valor de ás usável), lado a lado: original, customizado e referência. Marcar os estados em que diferem.
+1. [x] Curva de aprendizado (de `results/curves/`), média ± desvio das 5 seeds, PPO, A2C e DQN no mesmo gráfico.
+2. [x] Retorno final com intervalo de confiança, ao lado da referência (política ótima da Tarefa H ou basic strategy).
+3. [x] Mapa de política (soma do jogador × carta do dealer, um para cada valor de ás usável), lado a lado: original, customizado e referência. Marcar os estados em que diferem.
 
 ### Etapa 3 — Resultados por hipótese
 
 **Entregável:** `docs/resultados.md`, com uma linha por hipótese das Tarefas A–F: a hipótese, o número que a testa (com erro padrão), a figura correspondente e o veredito (confirmada, refutada ou dentro do ruído).
 
 **Verificação**
-- [ ] Toda hipótese do plano tem linha na tabela, e nenhum veredito "confirmada" ou "refutada" se apoia numa diferença menor que 2 erros padrão.
-- [ ] Toda comparação entre grupos de seeds (customizado contra original, algoritmos dois a dois: PPO, A2C e DQN) traz o p-valor do t de Welch sobre as médias por seed, ou o intervalo de confiança de 95% entre seeds (ver Convenções, Avaliação). Veredito "confirmada" ou "refutada" só com p < 0,05.
+- [x] Toda hipótese do plano tem linha na tabela, e nenhum veredito "confirmada" ou "refutada" se apoia numa diferença menor que 2 erros padrão.
+- [x] Toda comparação entre grupos de seeds (customizado contra original, algoritmos dois a dois: PPO, A2C e DQN) traz o p-valor do t de Welch sobre as médias por seed, ou o intervalo de confiança de 95% entre seeds (ver Convenções, Avaliação). Veredito "confirmada" ou "refutada" só com p < 0,05.
 
 ### Etapa 4 — Apresentação
 
 O enunciado pede uma apresentação que resuma os resultados. É a entrega final do trabalho.
 
-**Entregável:** `docs/apresentacao.pdf` (os slides exportados).
+**Entregável:** `docs/apresentacao.pptx` (editável), `docs/apresentacao.pdf` (os slides exportados) e `docs/guiao-apresentacao.md` (guião e perguntas prováveis).
+
+**Regras oficiais da cadeira (12/12/2026; prevalecem sobre o resto desta etapa)**
+
+A. Slides principais: no máximo 10, por esta ordem:
+- [x] 1: título, com o ID do grupo (PL3_WG03).
+- [x] 2 e 3: o ambiente `Blackjack-v1` original: estados, perceções (o que o agente observa e o que não vê, como a carta tapada do dealer), ações e recompensas.
+- [x] 4: alterações ao ambiente (recompensa, regras, estado) e porquê.
+- [x] 5: alterações às ações do agente (dobrar no `double_down`; escolher a aposta no casino).
+- [x] 6: os três algoritmos (PPO, DQN, A2C), a família de cada um na taxonomia da OpenAI, o motivo da escolha e os hiperparâmetros com a razão. Assumir que o PPO e o A2C são da mesma família (otimização de política) e o DQN de outra (Q-learning), e justificar: no SB3 base só estes três aceitam ações discretas, e PPO contra A2C ajuda a ver o que acrescentam o *clipping* e as várias épocas por rodada.
+- [x] 7 a 9: parte experimental e análise: método (seeds, passos, mãos, teste estatístico), customizado contra original (aprendizagem e desempenho final), eficácia e adequação de cada algoritmo, e o que as customizações implicam para o agente.
+- [x] 10: conclusões, com análise crítica e trabalho futuro.
+
+B. Slides de reserva: no máximo 10, depois dos principais e marcados como reserva, para o que não couber:
+- [x] tabelas completas com p-valores, mapas de política, curvas por ambiente, ajuste de hiperparâmetros, desafios da Tarefa E, caso de estudo do casino, exemplo detalhado de uma mão jogada pelo agente.
+
+C. Apresentação oral: no máximo 10 minutos, feita por uma só pessoa.
+- [x] `docs/guiao-apresentacao.md`: o texto a dizer em cada slide principal e o tempo de cada um, a somar cerca de 9 minutos (~130 palavras por minuto).
+- [ ] Todos os membros têm de saber responder a perguntas: 10 a 15 perguntas prováveis do professor, com resposta curta e o slide de reserva que a apoia.
 
 **Verificação:** cada item que o enunciado lista tem pelo menos um slide:
-1. [ ] As modificações do ambiente (o que mudou e por quê).
-2. [ ] Os três algoritmos usados e o motivo de cada escolha (de `docs/escolha-algoritmo.md`).
-3. [ ] Os hiperparâmetros escolhidos e os motivos (de `docs/hiperparametros.md`).
-4. [ ] Os resultados comparativos, customizado contra original (figuras de `docs/figuras/`).
-5. [ ] O que as customizações implicam para o desempenho do agente (vereditos de `docs/resultados.md`).
-6. [ ] A eficácia de cada algoritmo e a adequação dele ao Blackjack: qual chegou mais perto da referência, qual aprendeu mais rápido (curvas) e qual variou mais entre seeds, no original e nos customizados.
+1. [x] As modificações do ambiente (o que mudou e por quê).
+2. [x] Os três algoritmos usados e o motivo de cada escolha (de `docs/escolha-algoritmo.md`).
+3. [x] Os hiperparâmetros escolhidos e os motivos (de `docs/hiperparametros.md`).
+4. [x] Os resultados comparativos, customizado contra original (figuras de `docs/figuras/`).
+5. [x] O que as customizações implicam para o desempenho do agente (vereditos de `docs/resultados.md`).
+6. [x] A eficácia de cada algoritmo e a adequação dele ao Blackjack: qual chegou mais perto da referência, qual aprendeu mais rápido (curvas) e qual variou mais entre seeds, no original e nos customizados.
 
 **O que a apresentação também precisa dizer (ligação com a teórica)**
-- [ ] **Qual é o melhor resultado possível:** no jogo original, o retorno ótimo é -0,043 por mão, com ~43% de vitórias (Tarefa H). O tutorial da disciplina (`sigarra/Gymnasium QuickStart.ipynb`) fala em 49% de vitórias e retorno entre -0,02 e +0,01, o que é impossível nestas regras. Dizer isso num slide, para que um agente com -0,05 não pareça mal treinado.
-- [ ] **Por que rede neural num problema de 704 estados:** a teórica diz que com poucos estados se usam métodos tabulares. Usamos rede porque o enunciado exige o SB3, que só tem métodos com aproximação. A política ótima da Tarefa H é a referência tabular.
-- [ ] **Curva de treino do DQN:** ele aprende a política gulosa, mas joga com ε durante o treino (o caso do Cliff Walking). Por isso as curvas vêm da avaliação periódica, não do log de treino.
-- [ ] **Desconto:** qual `gamma` foi usado e por quê (Tarefa G).
-- [ ] **Exploração:** ε-greedy no DQN, política estocástica + entropia no PPO e no A2C, e o que o ajuste mostrou (Tarefa G).
+- [x] **Qual é o melhor resultado possível:** no jogo original, o retorno ótimo é -0,043 por mão, com ~43% de vitórias (Tarefa H). O tutorial da disciplina (`sigarra/Gymnasium QuickStart.ipynb`) fala em 49% de vitórias e retorno entre -0,02 e +0,01, o que é impossível nestas regras. Dizer isso num slide, para que um agente com -0,05 não pareça mal treinado.
+- [x] **Por que rede neural num problema de 704 estados:** a teórica diz que com poucos estados se usam métodos tabulares. Usamos rede porque o enunciado exige o SB3, que só tem métodos com aproximação. A política ótima da Tarefa H é a referência tabular.
+- [x] **Curva de treino do DQN:** ele aprende a política gulosa, mas joga com ε durante o treino (o caso do Cliff Walking). Por isso as curvas vêm da avaliação periódica, não do log de treino.
+- [x] **Desconto:** qual `gamma` foi usado e por quê (Tarefa G).
+- [x] **Exploração:** ε-greedy no DQN, política estocástica + entropia no PPO e no A2C, e o que o ajuste mostrou (Tarefa G).

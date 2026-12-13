@@ -2,30 +2,63 @@
 
 Customizar o `Blackjack-v1` do Gymnasium, treinar um agente com Stable-Baselines3 e comparar com o ambiente original. Enunciado: [sigarra/Assignment 2 Description.pdf](sigarra/Assignment%202%20Description.pdf).
 
+## Estado do projeto
+
+Concluído (13/12/2026), grupo PL3_WG03. Falta só ensaiar a apresentação.
+
+- **Ambientes:** original, penalidade por carta, dealer H17, dobrar a aposta, baralho finito e contagem de cartas. O casino é um caso de estudo, com 1 só seed ([docs/casino.md](docs/casino.md)).
+- **Algoritmos:** PPO, A2C e DQN, com 5 seeds cada e 200 mil passos por treino.
+- **Resultados:** hipóteses, números e limites em [docs/resultados.md](docs/resultados.md).
+
+**Apresentação:** [slides (pptx)](docs/apresentacao.pptx), [slides (pdf)](docs/apresentacao.pdf), [guião e perguntas prováveis](docs/guiao-apresentacao.md) e [vídeo do agente a jogar](docs/video-agente.mp4).
+
 ## Setup
 
 ```bash
-uv venv --python 3.14        # só se .venv não existir
-uv pip install -r requirements.txt
+python3.12 -m venv .venv        # só se .venv não existir
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
-Testado com Python 3.14, gymnasium 1.4.0, stable-baselines3 2.9.2, torch 2.15 (CPU).
+Os resultados finais foram corridos com Python 3.12.3, gymnasium 1.4.0, stable-baselines3 2.9.2 e torch 2.15.0 (CPU).
+
+## Como correr
+
+**Notebook de resultados.** Não treina nada: lê os CSVs de `results/` que estão no git e volta a gerar as figuras de `docs/figuras/`. Demora menos de um minuto. No VS Code ou no Jupyter, abrir [notebooks/resultados.ipynb](notebooks/resultados.ipynb) e fazer "Run All", ou então, na raiz do projeto:
+
+```bash
+.venv/bin/jupyter execute --inplace notebooks/resultados.ipynb
+```
+
+**Experiências finais.** Só é preciso para repetir os treinos (95 treinos e as avaliações; cerca de 5 horas com 6 processos em paralelo). Pode ser interrompido e retomado.
+
+```bash
+.venv/bin/python -m blackjack.run_all --jobs 6                       # treinos e referências
+.venv/bin/python -m blackjack.run_all --stages challenges --jobs 6   # desafios, com os modelos já treinados
+```
+
+Os modelos não estão no git. Num clone novo, o `run_all` treina tudo de novo e substitui os CSVs de `results/`.
+
+**Testes** (cerca de 10 minutos):
+
+```bash
+.venv/bin/python -m pytest
+```
 
 ## Estrutura
 
 | Pasta | Conteúdo |
 |---|---|
-| `blackjack/` | código: `envs.py` (`make_env` + wrappers de customização) |
-| `docs/` | decisões e plano de desenvolvimento ([plano](docs/plano-customizacoes.md), [algoritmo](docs/escolha-algoritmo.md)) |
-| `tests/` | testes (`.venv/bin/python -m pytest`) |
-| `notebooks/` | experimentos e gráficos |
-| `results/` | modelos, logs do tensorboard, CSVs (ignorado pelo git) |
+| `blackjack/` | código: ambientes (`envs.py` junta-os em `make_env`), treino e avaliação (`train.py`, `evaluate.py`, `tune.py`), experiências finais (`run_all.py`) e leitura dos resultados (`analysis.py`) |
+| `docs/` | apresentação, resultados, figuras, decisões e plano ([plano](docs/plano-customizacoes.md), [algoritmos](docs/escolha-algoritmo.md), [hiperparâmetros](docs/hiperparametros.md)) |
+| `tests/` | testes |
+| `notebooks/` | `resultados.ipynb`: tabelas e gráficos finais |
+| `results/` | saídas dos treinos. No git estão só os CSVs que o notebook lê; modelos, logs e ficheiros do ajuste (`tune-*`) ficam de fora |
 | `sigarra/` | material da disciplina (enunciado, tutoriais). É para leitura: nesta `.venv` só roda a seção de Blackjack do QuickStart; o resto pede `ale_py`, `highway_env`, Box2D e pygame |
 
 Nota: o SB3 não aceita a observação `Tuple` do Blackjack; `make_env` já aplica `FlattenObservation` (vetor one-hot de 45).
 
 ## Milestones
 
-- [ ] **Semana 1 — Ambiente:** escolher e implementar customizações (reward, estado, regras)
-- [ ] **Semana 2 — Agente:** PPO como principal e DQN como comparação, treinar, tunar hiperparâmetros
-- [ ] **Semana 3 — Avaliação:** várias seeds, comparar original vs customizado, apresentação
+- [x] **Semana 1 — Ambiente:** escolher e implementar customizações (reward, estado, regras)
+- [x] **Semana 2 — Agente:** PPO como principal, DQN e A2C como comparação, treinar, tunar hiperparâmetros
+- [x] **Semana 3 — Avaliação:** várias seeds, comparar original vs customizado, apresentação
