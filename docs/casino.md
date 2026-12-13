@@ -2,6 +2,8 @@
 
 Ambiente em [blackjack/casino.py](../blackjack/casino.py), estudos em [blackjack/casino_study.py](../blackjack/casino_study.py). Regras: natural paga 3:2, double down na primeira decisão, sapato de 2 baralhos com penetração de 85% (o `Shoe` da Tarefa D). As mãos são jogadas pela política de `solve(allow_double=True, natural=True)` da Tarefa H.
 
+**Nota (13/12/2026), dados em bruto:** os ficheiros de `results/` citados nesta página (estudos, treinos e tabelas de política do casino) não estão no git nem nesta máquina. Ficaram só os valores resumidos desta página. A comparação final da Tarefa I não usa esses dados.
+
 ## Etapa 1: retorno por true count
 
 ```bash
@@ -192,7 +194,7 @@ Aposta da política determinística na fase de aposta (`results/policies/casino_
 | Aposta | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 2 | 1 | 4 |
 | P(aposta > 0), estocástica | 0,07 | 0,37 | 0,04 | 0,06 | 0,09 | 0,29 | 0,43 | 0,61 | 0,95 | 0,94 | 0,79 |
 
-**Aprendeu a contar:** só aposta nos true counts de +2 a +5, exatamente onde o retorno é positivo (Etapa 1), e fica de fora no resto.
+**Neste treino, a aposta seguiu a contagem:** na faixa de suspeita 0, a única que esta tabela mostra, só aposta nos true counts de +2 a +5, exatamente onde o retorno é positivo (Etapa 1), e fica de fora no resto. Foi o único dos três treinos sem vigilância em que isso aconteceu (ver Etapa 4 e Extra 4).
 
 Mas o lucro ainda é negativo, e a culpa é da jogada, não da aposta (4000 sessões, seed de avaliação 10000):
 
@@ -235,4 +237,4 @@ Leitura:
 - **A jogada não melhorou com mais passos** (72% a 79% contra 84%). A fase de jogo divide a rede com a fase de aposta, e o ruído das apostas grandes (até 8 × 2 por mão) domina o gradiente.
 - **Uma hipótese, não testada:** a observação de suspeita multiplica por 5 os estados da fase de aposta. Sem vigilância ela não carrega informação útil, e o agente gasta treino a aprender apostas diferentes para cada faixa.
 
-**Conclusão da Tarefa F:** com a vigilância padrão, não existe regra fixa que lucre sem ser pega (Extra 1), e o PPO, com 1 seed, também não encontrou a melhor regra que é pega. O caminho de aprendizagem que chegou mais perto foi o de 5M com `ent_coef = 0,01` (Extra 3): ele aprendeu a apostar com a contagem, mas não a jogar as mãos bem o bastante para lucrar.
+**Conclusão da Tarefa F:** com a vigilância padrão, não existe regra fixa que lucre sem ser pega (Extra 1), e o PPO, com 1 seed, também não encontrou a melhor regra que é pega. O caminho de aprendizagem que chegou mais perto foi o de 5M com `ent_coef = 0,01` (Extra 3): nesse treino, e só nesse, a aposta seguiu a contagem, mas o agente não jogou as mãos bem o bastante para lucrar.

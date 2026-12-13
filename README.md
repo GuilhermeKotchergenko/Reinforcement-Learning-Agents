@@ -36,7 +36,13 @@ Os resultados finais foram corridos com Python 3.12.3, gymnasium 1.4.0, stable-b
 .venv/bin/python -m blackjack.run_all --stages challenges --jobs 6   # desafios, com os modelos já treinados
 ```
 
-Os modelos não estão no git. Num clone novo, o `run_all` treina tudo de novo e substitui os CSVs de `results/`.
+Os modelos não estão no git. Num clone novo, o `run_all` treina tudo de novo e substitui os CSVs dos treinos (`eval/`, `curves/` e `policies/`). Os CSVs dos desafios já vêm no clone e ele dá-os por feitos, por isso ficariam os dos modelos antigos. Antes da etapa `challenges`, é preciso apagá-los:
+
+```bash
+rm results/eval/original_*_s?_*_p*.csv   # 180 ficheiros: 15 modelos × 3 desafios × 4 intensidades
+```
+
+Os desafios da basic strategy (`results/references/s?/eval/original_basic_*_p*.csv`) e as outras referências não dependem dos modelos, por isso podem ficar.
 
 **Testes** (cerca de 10 minutos):
 

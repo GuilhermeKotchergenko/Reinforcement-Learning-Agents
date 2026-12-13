@@ -62,8 +62,8 @@
 ## Resumo
 
 1. **Perder pouco é o máximo possível.** A melhor política no `original` perde 0,0431 por mão e ganha ~43% das mãos. O PPO fica a 0,20 p.p. dela.
-2. **O PPO foi o algoritmo mais eficaz.** Ficou acima do DQN, com significância, em 3 dos 6 ambientes, e acima do A2C em 4. A exceção é a penalidade por carta, em que o DQN perde menos dinheiro (ver A2).
-3. **Mudar a recompensa foi o que mais mudou o PPO.** A penalidade fê-lo parar em mais 35 dos 280 estados e custou-lhe 2,0 p.p. de dinheiro real.
+2. **O PPO foi o algoritmo mais eficaz.** Ficou mais perto da referência do que o DQN em 5 dos 6 ambientes. Em 3 deles a diferença tem p < 0,05, tal como em 4 contra o A2C, mas sem correção para tantos testes (ver Limites). A exceção é a penalidade por carta, em que o DQN perde menos dinheiro (ver A2).
+3. **A penalidade de −0,1 por carta foi o que mais mudou o PPO.** Fê-lo parar em mais 35 dos 280 estados e custou-lhe 2,0 p.p. de dinheiro real. O valor foi escolhido por nós: já na política ótima custa 0,91 p.p., contra 0,22 do H17. Com outro valor, a ordem podia ser outra.
 4. **Só no PPO vimos melhoria com a ação de dobrar.** Ganhou 0,54 p.p. dos 1,25 possíveis. No DQN e no A2C a diferença ficou dentro do ruído.
 5. **Ver a contagem não deu ganho mensurável.** O ganho máximo possível (~0,19 p.p.) é menor do que o que 5 seeds conseguem detetar (~0,43 p.p.).
 6. **O A2C falha de vez em quando por completo.** 2 dos 30 treinos acabaram presos em "parar sempre".
@@ -114,7 +114,7 @@ O veredito é o do PPO. Diferenças de retorno em p.p. (1 p.p. = 0,01 por mão),
 ### D. Contagem de cartas
 
 - **O teste não tinha força para ver este efeito.** O ganho máximo possível ronda 0,19 p.p. (estimativa do plano), e com a variação que houve entre seeds só diferenças acima de ~0,43 p.p. dariam p < 0,05. O resultado não mostra que a contagem seja inútil.
-- **O PPO usa a contagem, e no sentido certo.** Com muitas cartas altas no baralho (true count +5) para com 12 contra dealer 3 a 6; com true count 0 ou −5 pede carta ([mapa](figuras/mapa_contagem_por_count.png)).
+- **O PPO usa a contagem, e no sentido certo.** Com muitas cartas altas no baralho (true count +5) para com 12 contra dealer 3 a 6; com true count 0 ou −5 pede carta ([mapa](figuras/mapa_contagem_por_count.png)). Mas também erra: com +5 para com 5 ou 6 contra algumas cartas baixas do dealer, onde pedir carta é sempre melhor.
 - **O estado custa mais a aprender:** são 3080 estados alcançáveis, contra 280.
 
 ### E. Desafios, sem retreinar
@@ -128,8 +128,8 @@ O veredito é o do PPO. Diferenças de retorno em p.p. (1 p.p. = 0,01 por mão),
 
 Os números vêm de [casino.md](casino.md). O treino custa 5 a 15 milhões de passos e só há uma seed, por isso **nada daqui se generaliza**.
 
-- **Aprendeu a contar:** sem vigilância, com 5 milhões de passos e `ent_coef=0,01`, só aposta com true count de +2 a +5.
-- **Não lucrou:** −0,88 ± 0,18 por sessão. Com as mesmas apostas e a jogada ótima daria +0,51 ± 0,17, por isso o que falha é a forma de jogar a mão.
+- **Só 1 de 3 treinos sem vigilância apostou conforme a contagem:** o de 5 milhões de passos com `ent_coef=0,01`, que só aposta com true count de +2 a +5 (na faixa de suspeita 0, a única que a tabela mostra). Com `ent_coef=0`, aprendeu a nunca apostar (lucro 0). Com 15 milhões de passos, a aposta deixou de seguir a contagem (−2,76 ± 0,32).
+- **Nenhum lucrou.** O que seguiu a contagem perdeu 0,88 ± 0,18 por sessão. Com as mesmas apostas e a jogada ótima daria +0,51 ± 0,17, por isso o que falha é a forma de jogar a mão.
 - **Não disfarçou:** com vigilância, 15 milhões de passos deram −0,57 ± 0,15 por sessão e expulsão em 100% delas.
 
 ## Retorno final
@@ -171,7 +171,20 @@ Figuras: [original](figuras/retorno_original.png), [hit_penalty](figuras/retorno
 | Double down | Ótima | −0,0311 | [−0,0320; −0,0302] | −0,0306 | 43,2% | 9,0% |
 | Baralho finito | Basic strategy | −0,0417 | [−0,0427; −0,0407] |  | 43,4% | 9,0% |
 
-**Vitórias:** no `original`, nenhuma política ganha mais de 43,5% das mãos (`max_win_rate` em [analysis.py](../blackjack/analysis.py), conta exata). O tutorial da cadeira fala em cerca de 49% de vitórias e num retorno entre −0,02 e +0,01, o que não é possível com estas regras.
+**Vitórias:** no `original`, nenhuma política ganha mais de 43,5% das mãos (`max_win_rate` em [analysis.py](../blackjack/analysis.py), conta exata). O tutorial da cadeira dá dois valores: 42–45% de vitórias numa célula, o que bate certo com os nossos, e cerca de 49% noutra. Os 49%, e o retorno entre −0,02 e +0,01 que também indica, não são possíveis com estas regras.
+
+**Vitórias e empates dos agentes** (média das 5 seeds, colunas `win_rate` e `draw_rate` de `results/eval/`; parâmetros padrão)
+
+| Ambiente | PPO | DQN | A2C |
+| --- | --- | --- | --- |
+| Original | 43,3% / 8,9% | 42,7% / 9,4% | 42,5% / 9,2% |
+| Penalidade por carta | 42,9% / 7,7% | 43,1% / 9,0% | 41,5% / 8,2% |
+| Dealer H17 | 43,1% / 8,6% | 42,3% / 9,6% | 42,2% / 9,1% |
+| Double down | 43,1% / 8,5% | 41,9% / 9,4% | 41,6% / 8,3% |
+| Baralho finito | 43,3% / 8,9% | 42,9% / 9,3% | 42,5% / 9,3% |
+| Contagem de cartas | 43,3% / 8,8% | 42,9% / 9,3% | 42,6% / 9,4% |
+
+No `original`, o PPO ganha tantas mãos como a política ótima (43,3%), mas empata um pouco menos (8,9% contra 9,1%). Na penalidade e no double down, a média do A2C inclui uma seed presa em "parar sempre".
 
 ### Customizado contra original
 
@@ -223,6 +236,7 @@ Figuras: [todos os ambientes](figuras/curvas_todos.png), ou um a um em `figuras/
 
 - **O DQN parte de um ponto alto.** Aos 10 mil passos já está entre −0,05 e −0,06, quando o PPO ainda está entre −0,11 e −0,15. Depois quase não melhora.
 - **O PPO começa mais abaixo, mas passa o DQN** entre os 40 e os 60 mil passos, exceto na penalidade.
+- **As mudanças também afetaram a aprendizagem.** Na média da curva, com a penalidade o PPO fica a 2,51 p.p. da referência, contra 1,18 no `original` (p < 0,0001). Com a ação de dobrar, o DQN fica mais 1,59 p.p. longe (p = 0,0027) e o A2C mais 6,55 (p = 0,0211). No H17 não há diferença significativa.
 - **Na medida principal (média da curva), PPO e DQN não se distinguem** em 5 dos 6 ambientes. O A2C é o mais lento: fica abaixo do DQN nos 6 e abaixo do PPO em 4, com significância.
 
 | Ambiente | Algoritmo | Média da curva | IC 95% | Distância média à referência (p.p.) | Passos até 2 p.p. (seeds 0 a 4) | Passos até 1 p.p. (seeds 0 a 4) |
@@ -332,7 +346,7 @@ Figuras: [todos os ambientes](figuras/curvas_todos.png), ou um a um em `figuras/
 
 | Tipo de mudança | Ambiente | O que aconteceu ao agente |
 | --- | --- | --- |
-| Recompensa | `hit_penalty` | Muda muito o comportamento. O agente otimiza o que lhe pagam, não o que queremos, e o PPO exagera |
+| Recompensa | `hit_penalty` | Com −0,1 por carta, muda muito o comportamento. O agente otimiza o que lhe pagam, não o que queremos, e o PPO exagera |
 | Regra | `dealer_h17` | O jogo fica um pouco pior e a estratégia certa é a mesma, mas o PPO ficou mais longe dela |
 | Ação | `double_down` | Há mais a ganhar, e só no PPO vimos melhoria, e só em parte. Durante o treino, o DQN e o A2C ficam mais longe da referência do que no `original` |
 | Estado e transições | `finite_deck` | Nenhuma diferença detetável (PPO +0,02 p.p., p = 0,93) |
@@ -454,7 +468,7 @@ Pensadas **depois** de ver os resultados. Ajudam a ler os vereditos, mas não os
 ## Limites
 
 - **Parte das seeds já era conhecida.** O treino é reprodutível na mesma máquina: com a mesma seed e os mesmos parâmetros dá exatamente o mesmo modelo. Por isso, no `original` e no `double_down`, as seeds 0 a 2 do PPO (nas duas configurações) e do DQN são iguais às do ajuste de [hiperparametros.md](hiperparametros.md), que já tinha sido lido quando fixámos os critérios. Foram retreinadas e avaliadas noutras mãos, mas não são prova independente. Afeta C1, C2 e a comparação entre PPO e DQN nesses dois ambientes, e sobretudo a do `ent_coef`. Em C2, as duas seeds novas do PPO dão em média +0,53 p.p., tal como as cinco.
-- **Muitos testes, sem correção.** Fizemos 92 testes de Welch previstos e 15 exploratórios. Só por acaso, esperam-se cerca de 5 com p < 0,05 em 100. Os resultados com p entre 0,01 e 0,05 (B1, B2, `ent_coef`) são os mais frágeis.
+- **Muitos testes, sem correção.** Fizemos 92 testes de Welch previstos e 15 exploratórios. Só por acaso, esperam-se cerca de 5 com p < 0,05 em 100; nos 92 previstos houve 36. Os resultados com p entre 0,01 e 0,05 são os mais frágeis: B1, B2, `ent_coef`, as três vantagens do PPO sobre o DQN no retorno final (original, H17 e double down) e duas das quatro sobre o A2C (baralho finito e contagem). Com a correção de Holm aos 33 testes do retorno final com os parâmetros padrão (conta feita depois), só três ficam abaixo de 0,05: a queda do PPO com a penalidade, o DQN acima do PPO na penalidade e o PPO acima do A2C no H17. O ganho do PPO com a ação de dobrar passa de 0,0078 para 0,22.
 - **Cinco seeds só detetam efeitos grandes.** "Dentro do ruído" não quer dizer "igual".
 - **Só 200 mil passos.** O A2C ainda podia melhorar com mais.
 - **Os parâmetros foram ajustados no `original`,** e não em cada ambiente.
