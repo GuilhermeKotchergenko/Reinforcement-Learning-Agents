@@ -1,23 +1,23 @@
 # Guião da apresentação (PL3_WG03)
 
-Slides: [apresentacao.pptx](apresentacao.pptx) (editável) e [apresentacao.pdf](apresentacao.pdf). Um só apresentador, **9 minutos** no total. O limite é 10. O texto de cada slide também está nas notas do PowerPoint.
+Slides: [apresentacao.pptx](apresentacao.pptx) (editável) e [apresentacao.pdf](apresentacao.pdf). Um só apresentador, **9 minutos e 15 segundos** no total. O limite é 10. O texto de cada slide também está nas notas do PowerPoint.
 
 ## Tempos
 
 | Slide | Título | Tempo | Acaba aos |
 | --- | --- | --- | --- |
 | 1 | Título | 20 s | 0:20 |
-| 2 | O agente decide sem ver a carta tapada do dealer | 45 s | 1:05 |
-| 3 | Duas ações, e o melhor possível ainda perde | 60 s | 2:05 |
-| 4 | Mudámos a recompensa, as regras e o estado | 55 s | 3:00 |
-| 5 | Demos novas ações ao agente | 50 s | 3:50 |
-| 6 | Três algoritmos, duas famílias | 60 s | 4:50 |
-| 7 | No jogo original, o DQN arranca à frente e o PPO acaba mais perto do ótimo | 65 s | 5:55 |
-| 8 | A penalidade de −0,1 foi o que mais mudou o PPO | 80 s | 7:15 |
-| 9 | O PPO é o mais adequado; o A2C é o menos fiável | 50 s | 8:05 |
-| 10 | O agente otimiza o que lhe pagamos, não o que queremos | 55 s | 9:00 |
+| 2 | O agente decide sem ver a carta tapada do dealer | 50 s | 1:10 |
+| 3 | Duas ações, e o melhor possível ainda perde | 60 s | 2:10 |
+| 4 | Mudámos a recompensa, as regras e o estado | 60 s | 3:10 |
+| 5 | Demos novas ações ao agente | 55 s | 4:05 |
+| 6 | Três algoritmos, duas famílias | 60 s | 5:05 |
+| 7 | No jogo original, o DQN arranca à frente e o PPO acaba mais perto do ótimo | 65 s | 6:10 |
+| 8 | A penalidade de −0,1 foi o que mais mudou o PPO | 80 s | 7:30 |
+| 9 | O PPO é o mais adequado; o A2C é o menos fiável | 50 s | 8:20 |
+| 10 | O agente otimiza o que lhe pagamos, não o que queremos | 55 s | 9:15 |
 
-**Se o tempo apertar:** aos 4:50 deve estar a acabar o slide 6. Se for mais tarde, no slide 6 salta a frase sobre redes neurais, e no slide 8 a do baralho finito.
+**Se o tempo apertar:** aos 5:05 deve estar a acabar o slide 6. Se for mais tarde, no slide 6 salta a frase sobre redes neurais, e no slide 8 a do baralho finito.
 
 ## O que dizer
 
@@ -25,21 +25,21 @@ Slides: [apresentacao.pptx](apresentacao.pptx) (editável) e [apresentacao.pdf](
 
 Bom dia. Somos o grupo PL3_WG03. Treinámos agentes para jogar Blackjack e depois mudámos o jogo: a recompensa, as regras, o que o agente vê e o que pode fazer. O que muda no que ele aprende e no que ganha?
 
-### Slide 2: O agente decide sem ver a carta tapada do dealer (45 s)
+### Slide 2: O agente decide sem ver a carta tapada do dealer (50 s)
 
-Partimos do Blackjack-v1, do Gymnasium. O jogador tenta ficar mais perto de 21 do que o dealer, sem passar. Neste exemplo temos 16 pontos e o dealer mostra um 7. O agente vê três coisas: a soma das suas cartas, a carta aberta do dealer e se tem um ás que pode valer 11. Não vê a carta tapada do dealer, nem as cartas que já saíram. O espaço tem 704 estados, mas o agente só decide em 280. É um jogo pequeno: o difícil é a sorte.
+Partimos do Blackjack-v1, do Gymnasium. O jogador tenta ficar mais perto de 21 do que o dealer, sem passar. Neste exemplo temos 16 pontos e o dealer mostra um 7. O agente vê três coisas: a soma das suas cartas, a carta aberta do dealer e se tem um ás que pode valer 11. Não vê a carta tapada do dealer, nem as cartas que já saíram. São 32 vezes 11 vezes 2, 704 estados, mas o agente só decide em 280. Para o Stable-Baselines3, viram um vetor one-hot de 45. É um jogo pequeno: o difícil é a sorte.
 
 ### Slide 3: Duas ações, e o melhor possível ainda perde (60 s)
 
 Em cada jogada só há duas ações: parar ou pedir carta. A recompensa só chega no fim da mão: mais um se ganha, zero se empata, menos um se perde. Como o jogo é pequeno, calculámos a melhor política possível de forma exata. E mesmo essa perde: em média, 0,043 da aposta por mão, com cerca de 43% de vitórias. O tutorial da cadeira dá 42 a 45% de vitórias num sítio e 49% noutro; com estas regras, o máximo exato é 43,5%. Por isso, um agente que perde 0,045 por mão não está mal treinado: está quase no máximo.
 
-### Slide 4: Mudámos a recompensa, as regras e o estado (55 s)
+### Slide 4: Mudámos a recompensa, as regras e o estado (60 s)
 
-Mudámos três coisas no ambiente. Primeiro, a recompensa: o agente paga 0,1 por cada carta que pede. Queríamos ver se segue a recompensa ou o dinheiro, por isso medimos sempre o dinheiro real. Segundo, as regras. No H17, o dealer também pede carta quando tem 17 com um ás a valer 11. É uma mudança pequena, a favor da casa, que não altera a estratégia ótima. E trocámos o baralho infinito por um sapato de dois baralhos, em que as cartas que saem não voltam logo. Terceiro, o estado: nesse mesmo jogo, mostramos ao agente a contagem de cartas, para ver se mais informação ajuda. Mudámos uma coisa de cada vez, para saber a que se deve cada efeito.
+Mudámos três coisas no ambiente, uma de cada vez. Primeiro, a recompensa: um wrapper do Gymnasium tira 0,1 por cada carta que o agente pede e guarda à parte o resultado real, que é o que medimos. Queríamos ver se o agente segue a recompensa ou o dinheiro. Segundo, as regras. No H17, o dealer também pede carta com 17 e um ás a valer 11: é uma subclasse do ambiente que só muda o dealer. E trocámos o baralho infinito por um sapato de dois baralhos, que dura de mão para mão e só é rebaralhado quando já saíram 85% das cartas. Terceiro, o estado: nesse jogo, juntamos ao estado a contagem de cartas, entre −5 e +5, para ver se mais informação ajuda.
 
-### Slide 5: Demos novas ações ao agente (50 s)
+### Slide 5: Demos novas ações ao agente (55 s)
 
-Também mudámos as ações. No primeiro ambiente, o agente pode dobrar a aposta: recebe uma só carta e a mão passa a valer o dobro. Só o pode fazer na primeira decisão, e o estado diz-lhe se ainda pode. Há mais a ganhar: a melhor política passa a perder 0,031 por mão, em vez de 0,043. O segundo é um casino. Antes de cada mão, o agente escolhe quanto aposta, e a casa pode expulsá-lo se desconfiar que ele conta cartas. É muito mais pesado de treinar, por isso ficou como caso de estudo, com uma só seed.
+Também mudámos as ações. No primeiro ambiente, o agente pode dobrar a aposta: recebe uma só carta e a mão passa a valer o dobro, só na primeira decisão. O espaço de ações passa de 2 para 3, e o estado diz se ainda pode dobrar. Há mais a ganhar: a melhor política passa a perder 0,031 por mão, em vez de 0,043. O segundo é um casino, com 6 ações: antes de cada mão, o agente escolhe quanto aposta, e a casa pode expulsá-lo se desconfiar que ele conta cartas. É muito mais pesado de treinar, por isso ficou como caso de estudo, com uma só seed.
 
 ### Slide 6: Três algoritmos, duas famílias (60 s)
 
@@ -147,4 +147,4 @@ Também a aprendizagem. Na média da curva, com a penalidade o PPO ficou 1,33 p.
 
 **Se perguntarem pelo casino** (slide 19): é um caso de estudo com 1 só seed. Dos três treinos sem vigilância, um aprendeu a nunca apostar (lucro 0), outro apostou só com contagens de +2 a +5, e o de 15 milhões de passos deixou de seguir a contagem. O segundo perdeu 0,88 por sessão, porque joga mal as mãos. Com as mesmas apostas e a jogada ótima, ganharia 0,51.
 
-**Se pedirem para ver o agente a jogar** (slide 20): [video-agente.mp4](video-agente.mp4), 23 s, sem som. É o PPO (seed 1) no original. A primeira mão é a do slide 20, escolhida como exemplo; as cinco seguintes vêm por ordem, sem escolha. O vídeo não conta para os 9 minutos.
+**Se pedirem para ver o agente a jogar** (slide 20): [video-agente.mp4](video-agente.mp4), 23 s, sem som. É o PPO (seed 1) no original. A primeira mão é a do slide 20, escolhida como exemplo; as cinco seguintes vêm por ordem, sem escolha. O vídeo não conta para os 9 minutos e 15 segundos.
