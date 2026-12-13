@@ -560,7 +560,6 @@ B. Slides de reserva: no máximo 10, depois dos principais e marcados como reser
 
 C. Apresentação oral: no máximo 10 minutos, feita por uma só pessoa.
 - [x] `docs/guiao-apresentacao.md`: o texto a dizer em cada slide principal e o tempo de cada um, a somar cerca de 9 minutos (~130 palavras por minuto).
-- [ ] Todos os membros têm de saber responder a perguntas: 10 a 15 perguntas prováveis do professor, com resposta curta e o slide de reserva que a apoia.
 
 **Verificação:** cada item que o enunciado lista tem pelo menos um slide:
 1. [x] As modificações do ambiente (o que mudou e por quê).
