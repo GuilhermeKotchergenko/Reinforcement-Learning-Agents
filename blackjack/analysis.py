@@ -264,6 +264,30 @@ def exact_value(policy: dict, env_name: str) -> dict[str, float]:
     return totals
 
 
+def max_win_rate() -> float:
+    """Maior taxa de vitórias possível no original, com uma política que só quer ganhar mãos (ignora empates)."""
+
+    cards, add = optimal_policy.CARD_PROBS, optimal_policy._add
+    rate = 0.0
+    for dealer, p_dealer in cards.items():
+        final = optimal_policy.dealer_distribution(dealer)
+
+        @lru_cache(maxsize=None)
+        def best(total, ace):
+            return max(sum(p for d, p in final.items() if total > d), hit(total, ace))
+
+        def hit(total, ace):
+            after = ((p, add(total, ace, card)) for card, p in cards.items())
+            return sum(p * best(*hand) for p, hand in after if hand[0] <= 21)
+
+        for c1, p1 in cards.items():
+            for c2, p2 in cards.items():
+                hand = add(*add(0, 0, c1), c2)
+                natural = 1 - optimal_policy.DEALER_NATURAL[dealer] if hand == (21, 1) else 0.0
+                rate += p_dealer * p1 * p2 * max(natural, best(*hand))
+    return rate
+
+
 @contextmanager
 def stacked_deck_probs(p: float):
     """Troca as probabilidades das cartas do `solve` pelas do desafio do baralho viciado."""

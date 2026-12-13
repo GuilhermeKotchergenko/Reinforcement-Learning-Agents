@@ -14,6 +14,7 @@ from blackjack.analysis import (
     env_reachable_states,
     exact_value,
     majority_policy,
+    max_win_rate,
     mean_ci,
     optimal_table,
     solve_stacked_deck,
@@ -99,6 +100,11 @@ def test_exact_value_of_always_standing():
     result = exact_value({state: 0 for state in env_reachable_states("original")}, "original")
     assert result["hits"] == 0
     assert result["game"] == pytest.approx(-0.1827, abs=0.002)  # retorno medido de "parar sempre" (hiperparametros.md)
+
+
+def test_max_win_rate_is_below_the_tutorial_claim():
+    # A política ótima ganha ~43,3%; procurar só vitórias rende pouco mais, e nunca os 49% do tutorial.
+    assert max_win_rate() == pytest.approx(0.4351, abs=1e-4)
 
 
 def test_curve_speed_requires_staying_close():

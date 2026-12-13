@@ -171,6 +171,8 @@ Figuras: [original](figuras/retorno_original.png), [hit_penalty](figuras/retorno
 | Double down | Ótima | −0,0311 | [−0,0320; −0,0302] | −0,0306 | 43,2% | 9,0% |
 | Baralho finito | Basic strategy | −0,0417 | [−0,0427; −0,0407] |  | 43,4% | 9,0% |
 
+**Vitórias:** no `original`, nenhuma política ganha mais de 43,5% das mãos (`max_win_rate` em [analysis.py](../blackjack/analysis.py), conta exata). O tutorial da cadeira fala em cerca de 49% de vitórias e num retorno entre −0,02 e +0,01, o que não é possível com estas regras.
+
 ### Customizado contra original
 
 | Comparação | Algoritmo | Diferença (p.p.) | IC 95% | p (Welch) | Significativa |
