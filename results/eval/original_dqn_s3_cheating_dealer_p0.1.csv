@@ -1,0 +1,2 @@
+env,algo,seed,episodes,eval_seed,tag,challenge,p,mean_return,std_return,win_rate,draw_rate,loss_rate
+original,dqn,3,1000000,10003,,cheating_dealer,0.1,-0.07697,0.9478732083459264,0.413709,0.095612,0.490679

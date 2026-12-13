@@ -1,0 +1,2 @@
+env,algo,seed,episodes,eval_seed,tag,challenge,p,mean_return,std_return,win_rate,draw_rate,loss_rate
+original,a2c,3,1000000,10003,,stacked_deck,0.25,-0.059325,0.9492626319280667,0.422647,0.095381,0.481972
