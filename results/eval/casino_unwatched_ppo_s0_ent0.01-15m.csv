@@ -1,0 +1,2 @@
+env,algo,seed,episodes,eval_seed,tag,challenge,p,mean_return,std_return,win_rate,draw_rate,loss_rate
+casino_unwatched,ppo,0,4000,10000,ent0.01-15m,,,-2.7555,20.10548357413967,0.4365,0.01,0.5535
