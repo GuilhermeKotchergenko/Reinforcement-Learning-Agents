@@ -63,9 +63,9 @@ Para concluir: o agente otimiza o que lhe pagamos, não o que queremos. No PPO, 
 
 ## Perguntas prováveis
 
-Respostas curtas, com o slide de reserva que as apoia.
+Respostas curtas, com o slide que as apoia.
 
-**1. Porque escolheram dois algoritmos da mesma família?** (slide 12)
+**1. Porque escolheram dois algoritmos da mesma família?** (slide 6)
 
 No SB3 base só o PPO, o A2C e o DQN aceitam ações discretas; DDPG, SAC e TD3 pedem ações contínuas. O enunciado diz "de preferência" famílias diferentes, e temos duas. Além disso, o par PPO e A2C é informativo: são parecidos, mas o A2C não limita as atualizações nem repete os dados.
 
@@ -77,15 +77,15 @@ Não o provámos. O PPO foi melhor e mais estável do que o A2C, o que é coeren
 
 Sim. Parar sempre perde cerca de 0,18 por mão. O PPO perde 0,045, e o melhor possível é 0,043. A casa tem vantagem: nenhuma política ganha dinheiro neste jogo.
 
-**4. O tutorial fala em 49% de vitórias. Porque têm 43%?** (slide 11)
+**4. O tutorial fala em 49% de vitórias. Porque têm 43%?** (slide 3)
 
 Calculámos o máximo exato: mesmo uma política que só queira ganhar mãos não passa dos 43,5%. A melhor em dinheiro ganha 43,3% e empata 9,1%. Os 49% não são possíveis com estas regras.
 
-**5. Porquê redes neurais num jogo com 704 estados?** (slide 20)
+**5. Porquê redes neurais num jogo com 704 estados?** (slide 6)
 
 Porque o trabalho pede o SB3, que só tem métodos com redes. Uma tabela bastava. Usámos a programação dinâmica, que é exata, como referência para avaliar os agentes.
 
-**6. Na penalidade, porque é que o DQN fica acima da referência?** (slide 14)
+**6. Na penalidade, porque é que o DQN fica acima da referência?** (slides 13 e 14)
 
 A referência é a melhor política para a recompensa com penalidade, e não para o dinheiro. O DQN reage menos à penalidade, por isso perde menos dinheiro. Na recompensa do treino, o PPO é melhor: −0,1091 contra −0,1170 (p = 0,0034). Essa conta foi feita depois de vermos os resultados.
 
@@ -93,19 +93,19 @@ A referência é a melhor política para a recompensa com penalidade, e não par
 
 Cada seed é um treino independente, por isso comparamos as 5 médias de cada grupo. O Welch não exige que os grupos variem o mesmo, e o A2C varia muito mais. As cinco seeds foram fixadas no plano antes dos treinos. São poucas: só detetam efeitos grandes.
 
-**8. Fizeram quase cem testes. Não há falsos positivos?** (slide 12)
+**8. Fizeram quase cem testes. Não há falsos positivos?** (slides 10 e 11)
 
 Pode haver. Fizemos 92 testes previstos, sem correção, e só por acaso esperam-se cerca de 5 significativos em cada 100. Os resultados com p entre 0,01 e 0,05 são os mais frágeis. A queda com a penalidade (p = 0,0014) é mais sólida.
 
-**9. Porque é que o PPO cai 0,59 no H17, se a regra só custa 0,22?** (slide 16)
+**9. Porque é que o PPO cai 0,59 no H17, se a regra só custa 0,22?** (slides 8 e 16)
 
 O resto vem de o PPO jogar pior nesse ambiente: fica a 0,55 p.p. do ótimo, contra 0,20 no original. Não sabemos porquê. A previsão de 0,22 cabe no intervalo de confiança, por isso parte da diferença pode ser acaso.
 
-**10. Concluem que contar cartas não serve?** (slide 16)
+**10. Concluem que contar cartas não serve?** (slides 8 e 16)
 
 Não. O ganho máximo possível, só a parar e a pedir, ronda 0,19 p.p., e o nosso teste só detetava diferenças de cerca de 0,43. O PPO até usa a contagem no sentido certo: com muitas cartas altas, para mais cedo.
 
-**11. Porque é que o A2C fica preso em "parar sempre"?** (slide 13)
+**11. Porque é que o A2C fica preso em "parar sempre"?** (slides 9 e 13)
 
 Aconteceu em 2 dos 30 treinos. Uma hipótese, que não testámos: atualiza a cada 5 passos, com estimativas muito ruidosas, e se deixar cedo de pedir carta já não vê que pedir pode compensar.
 
@@ -117,7 +117,7 @@ Sim. Testámos 13 alternativas, uma de cada vez, com 3 seeds e um critério fixa
 
 Por teste, e não por teoria. Com 1,0 o PPO ficou 0,25 p.p. pior (p = 0,001), e no DQN e no A2C não houve diferença significativa. Não encontrámos a causa.
 
-**14. As seeds 0 a 2 são as mesmas do ajuste. Isso não estraga os resultados?** (slide 11)
+**14. As seeds 0 a 2 são as mesmas do ajuste. Isso não estraga os resultados?** (slides 10 e 11)
 
 Enfraquece alguns. Com a mesma seed, o treino dá o mesmo modelo, por isso no original e no dobrar, para o PPO e o DQN, só duas das cinco seeds são novas. A avaliação usou outras mãos. No ganho de dobrar, as duas novas dão em média +0,53 p.p., quase igual às cinco (+0,54).
 
