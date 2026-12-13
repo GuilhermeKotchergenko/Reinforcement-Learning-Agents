@@ -25,7 +25,7 @@ Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia
 ## Convenções (valem para todas as tarefas)
 
 **Ambiente de trabalho**
-- [ ] Python 3.14 na `.venv`. Rode tudo com `.venv/bin/python`. Dependências em `requirements.txt` (instale com `uv pip install -r requirements.txt`).
+- [ ] Python 3.12.3 na `.venv` (crie-a com `python3.12 -m venv .venv`). Rode tudo com `.venv/bin/python`. Dependências em `requirements.txt` (instale com `.venv/bin/python -m pip install -r requirements.txt`).
 - [ ] Cada agente trabalha no próprio branch: `feat/<nome-da-tarefa>` (ex.: `feat/hit-penalty`). Não faça merge na `main`.
 - [ ] Testes: `.venv/bin/python -m pytest`. Todos precisam passar antes de entregar.
 

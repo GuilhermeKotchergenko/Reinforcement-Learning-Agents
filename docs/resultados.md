@@ -64,7 +64,7 @@
 1. **Perder pouco é o máximo possível.** A melhor política no `original` perde 0,0431 por mão e ganha ~43% das mãos. O PPO fica a 0,20 p.p. dela.
 2. **O PPO foi o algoritmo mais eficaz.** Ficou acima do DQN, com significância, em 3 dos 6 ambientes, e acima do A2C em 4. A exceção é a penalidade por carta, em que o DQN perde menos dinheiro (ver A2).
 3. **Mudar a recompensa foi o que mais mudou o PPO.** A penalidade fê-lo parar em mais 35 dos 280 estados e custou-lhe 2,0 p.p. de dinheiro real.
-4. **A ação de dobrar só compensou no PPO.** Ganhou 0,54 p.p. dos 1,25 possíveis. No DQN e no A2C não se viu melhoria.
+4. **Só no PPO vimos melhoria com a ação de dobrar.** Ganhou 0,54 p.p. dos 1,25 possíveis. No DQN e no A2C a diferença ficou dentro do ruído.
 5. **Ver a contagem não deu ganho mensurável.** O ganho máximo possível (~0,19 p.p.) é menor do que o que 5 seeds conseguem detetar (~0,43 p.p.).
 6. **O A2C falha de vez em quando por completo.** 2 dos 30 treinos acabaram presos em "parar sempre".
 
@@ -334,7 +334,7 @@ Figuras: [todos os ambientes](figuras/curvas_todos.png), ou um a um em `figuras/
 | --- | --- | --- |
 | Recompensa | `hit_penalty` | Muda muito o comportamento. O agente otimiza o que lhe pagam, não o que queremos, e o PPO exagera |
 | Regra | `dealer_h17` | O jogo fica um pouco pior e a estratégia certa é a mesma, mas o PPO ficou mais longe dela |
-| Ação | `double_down` | Há mais a ganhar, e só o PPO o aproveita, em parte. Durante o treino, o DQN e o A2C ficam mais longe da referência do que no `original` |
+| Ação | `double_down` | Há mais a ganhar, e só no PPO vimos melhoria, e só em parte. Durante o treino, o DQN e o A2C ficam mais longe da referência do que no `original` |
 | Estado e transições | `finite_deck` | Nenhuma diferença detetável (PPO +0,02 p.p., p = 0,93) |
 | Informação no estado | `card_counting` | 11 vezes mais estados para um ganho possível muito pequeno. Nenhum ganho detetável |
 
