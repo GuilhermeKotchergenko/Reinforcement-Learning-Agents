@@ -10,7 +10,7 @@ Concluído (13/12/2026), grupo PL3_WG03. Falta só ensaiar a apresentação.
 - **Algoritmos:** PPO, A2C e DQN, com 5 seeds cada e 200 mil passos por treino.
 - **Resultados:** hipóteses, números e limites em [docs/resultados.md](docs/resultados.md).
 
-**Apresentação:** [slides (pptx)](docs/apresentacao.pptx), [slides (pdf)](docs/apresentacao.pdf), [guião e perguntas prováveis](docs/guiao-apresentacao.md) e [vídeo do agente a jogar](docs/video-agente.mp4).
+**Apresentação:** [slides (pptx)](docs/apresentacao.pptx), [slides (pdf)](docs/apresentacao.pdf), [guião e perguntas prováveis](docs/guiao-apresentacao.md), [vídeo do agente a jogar](docs/video-agente.mp4) e [vídeo explicativo da aprendizagem](docs/video-aprendizagem.mp4).
 
 ## Setup
 
@@ -43,6 +43,19 @@ rm results/eval/original_*_s?_*_p*.csv   # 180 ficheiros: 15 modelos × 3 desafi
 ```
 
 Os desafios da basic strategy (`results/references/s?/eval/original_basic_*_p*.csv`) e as outras referências não dependem dos modelos, por isso podem ficar.
+
+**Ver o agente a jogar.** Dois modos, em [blackjack/watch.py](blackjack/watch.py):
+
+```bash
+# vídeo explicativo: treina um PPO (~3 min) e mostra-o a jogar as mesmas 3 mãos em 5 momentos do treino,
+# depois a curva de aprendizagem e a política final contra a ótima
+.venv/bin/python -m blackjack.watch video --out docs/video-aprendizagem.mp4 --save-model results/models/video_ppo_s0.zip
+
+# ao vivo: abre a janela do Gymnasium (no WSL precisa do WSLg) e escreve cada decisão no terminal
+.venv/bin/python -m blackjack.watch human --model results/models/video_ppo_s0.zip --hands 10
+```
+
+O vídeo já gerado está em [docs/video-aprendizagem.mp4](docs/video-aprendizagem.mp4). O modo vídeo precisa do `ffmpeg` instalado no sistema.
 
 **Testes** (cerca de 10 minutos):
 
