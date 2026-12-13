@@ -571,7 +571,7 @@ C. Apresentação oral: no máximo 10 minutos, feita por uma só pessoa.
 6. [x] A eficácia de cada algoritmo e a adequação dele ao Blackjack: qual chegou mais perto da referência, qual aprendeu mais rápido (curvas) e qual variou mais entre seeds, no original e nos customizados.
 
 **O que a apresentação também precisa dizer (ligação com a teórica)**
-- [x] **Qual é o melhor resultado possível:** no jogo original, o retorno ótimo é -0,043 por mão, com ~43% de vitórias (Tarefa H). O tutorial da disciplina (`sigarra/Gymnasium QuickStart.ipynb`) fala em 49% de vitórias e retorno entre -0,02 e +0,01, o que é impossível nestas regras. Dizer isso num slide, para que um agente com -0,05 não pareça mal treinado.
+- [x] **Qual é o melhor resultado possível:** no jogo original, o retorno ótimo é -0,043 por mão, com ~43% de vitórias (Tarefa H). O tutorial da disciplina (`sigarra/Gymnasium QuickStart.ipynb`) dá 42–45% de vitórias numa célula, o que bate com este valor, e 49% noutra, com retorno entre -0,02 e +0,01. Os 49% e esse retorno são impossíveis nestas regras. Dizer isso num slide, para que um agente com -0,05 não pareça mal treinado.
 - [x] **Por que rede neural num problema de 704 estados:** a teórica diz que com poucos estados se usam métodos tabulares. Usamos rede porque o enunciado exige o SB3, que só tem métodos com aproximação. A política ótima da Tarefa H é a referência tabular.
 - [x] **Curva de treino do DQN:** ele aprende a política gulosa, mas joga com ε durante o treino (o caso do Cliff Walking). Por isso as curvas vêm da avaliação periódica, não do log de treino.
 - [x] **Desconto:** qual `gamma` foi usado e por quê (Tarefa G).
