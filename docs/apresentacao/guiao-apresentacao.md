@@ -1,6 +1,6 @@
 # Guião da apresentação (PL3_WG03)
 
-Slides: [apresentacao.pptx](apresentacao.pptx) (editável) e [apresentacao.pdf](../deliverables/apresentacao.pdf). Um só apresentador, **9 minutos e 15 segundos** no total. O limite é 10. O texto de cada slide também está nas notas do PowerPoint.
+Slides: [apresentacao.pptx](apresentacao.pptx) (editável) e [apresentacao.pdf](../../deliverables/apresentacao.pdf). Um só apresentador, **9 minutos e 15 segundos** no total. O limite é 10. O texto de cada slide também está nas notas do PowerPoint.
 
 ## Tempos
 

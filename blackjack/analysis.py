@@ -271,8 +271,7 @@ def compare(base, other) -> dict[str, float]:
 def verdict(result: dict[str, float], expected: str) -> str:
     """Dar o veredito de uma hipótese a partir do resultado de `compare`.
 
-    A diferença é significativa se `p < ALPHA` (0,05) e `|diff| > 2 * se`. Os critérios estão
-    explicados em docs/resultados.md.
+    A diferença é significativa se `p < ALPHA` (0,05) e `|diff| > 2 * se`.
 
     Args:
         result (dict[str, float]): Saída de `compare`; usa `p`, `diff` e `se`. Unidade: a dos

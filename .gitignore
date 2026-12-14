@@ -5,7 +5,6 @@ __pycache__/
 
 # saídas de treino (modelos, logs do tensorboard, csv de avaliação)
 results/*
-!results/.gitkeep
 # exceção: os CSVs que notebooks/resultados.ipynb lê (sem os do ajuste, tune-*)
 !results/eval/
 !results/curves/

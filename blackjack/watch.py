@@ -2,7 +2,7 @@
 
 Uso:
     .venv/bin/python -m blackjack.watch human --model results/models/original_ppo_s0.zip
-    .venv/bin/python -m blackjack.watch video --out docs/video-aprendizagem.mp4
+    .venv/bin/python -m blackjack.watch video --out docs/apresentacao/video-aprendizagem.mp4
 """
 
 import argparse
@@ -642,7 +642,7 @@ def main() -> None:
     live.add_argument("--hands", type=int, default=10)
     live.add_argument("--seed", type=int, default=0)
     rec = sub.add_parser("video", help="treina um PPO e grava o vídeo explicativo")
-    rec.add_argument("--out", type=Path, default=Path("docs/video-aprendizagem.mp4"))
+    rec.add_argument("--out", type=Path, default=Path("docs/apresentacao/video-aprendizagem.mp4"))
     rec.add_argument("--seed", type=int, default=0)
     rec.add_argument("--save-model", type=Path, default=None, help="guardar o PPO final, para usar no modo human")
     args = parser.parse_args()

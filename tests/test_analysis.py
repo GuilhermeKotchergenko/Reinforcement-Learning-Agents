@@ -99,7 +99,7 @@ def test_exact_value_of_the_optimal_policy_matches_the_solver(env):
 def test_exact_value_of_always_standing():
     result = exact_value({state: 0 for state in env_reachable_states("original")}, "original")
     assert result["hits"] == 0
-    assert result["game"] == pytest.approx(-0.1827, abs=0.002)  # retorno medido de "parar sempre" (hiperparametros.md)
+    assert result["game"] == pytest.approx(-0.1827, abs=0.002)  # retorno medido de "parar sempre"
 
 
 def test_max_win_rate_is_below_the_tutorial_claim():

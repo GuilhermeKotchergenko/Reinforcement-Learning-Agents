@@ -21,7 +21,7 @@ from blackjack.evaluate import make_run_name
 from blackjack.optimal_policy import OPTIMAL
 from blackjack.tune import read_eval, redirect_output, run_parallel
 
-# Os casino* ficam fora por omissão: são caso de estudo (docs/casino.md).
+# Os casino* ficam fora por omissão: são caso de estudo, com 1 só seed.
 FINAL_ENVS = ("original", "hit_penalty", "dealer_h17", "double_down", "finite_deck", "card_counting")
 ALGOS = ("ppo", "a2c", "dqn")
 # Ambientes com a observação original e ações 0/1, onde a basic strategy joga.
@@ -563,7 +563,7 @@ def main(argv: list[str] | None = None) -> int:
         challenges  modelos do original nos desafios da Tarefa E, sem retreinar
 
     Pode ser interrompido e retomado: cada execução só refaz o que lhe falta. O modelo da seed `s`
-    é avaliado na seed de avaliação 10000 + s (ver docs/resultados.md, Desvios ao plano).
+    é avaliado na seed de avaliação 10000 + s.
 
     Args:
         argv (list[str] | None): Argumentos da linha de comandos, sem o nome do programa.
