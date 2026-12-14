@@ -1,4 +1,4 @@
-"""Mostrar o agente a jogar Blackjack-v1, ao vivo numa janela ou num vídeo da aprendizagem.
+"""Mostra o agente a jogar Blackjack-v1, ao vivo numa janela ou num vídeo da aprendizagem.
 
 Uso:
     .venv/bin/python -m blackjack.watch human --model results/models/original_ppo_s0.zip

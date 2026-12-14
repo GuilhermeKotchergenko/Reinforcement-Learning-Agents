@@ -1,4 +1,4 @@
-"""Calcular a política ótima do Blackjack com baralho infinito, por programação dinâmica."""
+"""Calcula a política ótima do Blackjack com baralho infinito, por programação dinâmica."""
 
 from collections import defaultdict
 from functools import lru_cache

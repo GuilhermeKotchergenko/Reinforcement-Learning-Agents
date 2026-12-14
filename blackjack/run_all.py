@@ -1,4 +1,4 @@
-"""Treinar e avaliar, com retoma e em paralelo, tudo o que entra na comparação final (Tarefa I).
+"""Treina e avalia, com retoma e em paralelo, tudo o que entra na comparação final (Tarefa I).
 
 Uso:
     .venv/bin/python -m blackjack.run_all --jobs 6

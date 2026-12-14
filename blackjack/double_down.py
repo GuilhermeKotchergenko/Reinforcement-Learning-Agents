@@ -1,4 +1,4 @@
-"""Criar o Blackjack com a ação extra de dobrar a aposta (double down), pronto a treinar no SB3."""
+"""Blackjack com a ação extra de dobrar a aposta (double down), pronto a treinar no SB3."""
 
 from contextlib import contextmanager
 

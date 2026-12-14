@@ -1,4 +1,4 @@
-"""Ler os CSVs de `results/` e fazer a estatística da Tarefa I para notebooks/resultados.ipynb."""
+"""Lê os CSVs de `results/` e faz a estatística da Tarefa I usada em notebooks/resultados.ipynb."""
 
 import math
 from collections import Counter

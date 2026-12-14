@@ -1,4 +1,4 @@
-"""Ajustar hiperparâmetros do SB3 um de cada vez (Tarefa G) e resumir os resultados em tabelas.
+"""Ajusta os hiperparâmetros do SB3 um de cada vez (Tarefa G) e resume os resultados em tabelas.
 
 Uso:
     .venv/bin/python -m blackjack.tune grid --jobs 8

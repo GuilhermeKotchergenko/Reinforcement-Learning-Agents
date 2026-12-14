@@ -1,4 +1,4 @@
-"""Treinar um agente de Blackjack com PPO, A2C ou DQN e gravar o modelo e a curva de aprendizagem.
+"""Treina um agente de Blackjack com PPO, A2C ou DQN e grava o modelo e a curva de aprendizagem.
 
 Uso:
     .venv/bin/python -m blackjack.train --env original --algo ppo --seed 0 --timesteps 200000

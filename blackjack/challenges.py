@@ -1,4 +1,4 @@
-"""Criar desafios que mudam as regras do Blackjack com intensidade `p`, para testar modelos."""
+"""Desafios que mudam as regras do Blackjack com intensidade `p`, para testar modelos treinados."""
 
 import gymnasium as gym
 from gymnasium.envs.toy_text.blackjack import (
