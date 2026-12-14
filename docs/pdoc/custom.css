@@ -2,10 +2,90 @@
 .view-source-button::before {
     content: "Ver código";
 }
-/* Botão que mostra ou esconde valores por omissão longos. */
+/* Botão que mostra ou esconde valores por omissão longos: largura à medida do texto. */
+.pdoc .view-value-button {
+    font-size: .7rem;
+}
 .pdoc .view-value-button::before {
     content: "mostrar";
+    width: auto;
+    padding: 0 .3em;
 }
 .pdoc .view-value-toggle-state:checked ~ .view-value-button::before {
     content: "esconder";
+}
+
+/* Títulos das secções (Argumentos, Devolve, Exceções, ...) separados do texto. */
+.pdoc .docstring h6 {
+    margin: 1.4rem 0 .5rem;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.pdoc .docstring ul {
+    padding-left: 1.2rem;
+}
+.pdoc .docstring li {
+    margin-bottom: .35rem;
+}
+
+/* Blocos "Uso:" e "Comandos:": um comando por linha, como num terminal. */
+.pdoc .docstring h6[id^="uso"] + blockquote,
+.pdoc .docstring h6[id^="comandos"] + blockquote {
+    margin-left: 0;
+    padding: .7rem 1rem;
+    border-left: none;
+    border-radius: 4px;
+    background: var(--code);
+    font-family: var(--font-family-monospace, monospace);
+    font-size: .85rem;
+}
+.pdoc .docstring h6[id^="uso"] + blockquote p,
+.pdoc .docstring h6[id^="comandos"] + blockquote p {
+    margin: 0;
+    white-space: pre-line;
+}
+.pdoc .docstring h6[id^="uso"] + blockquote a,
+.pdoc .docstring h6[id^="comandos"] + blockquote a {
+    color: inherit;
+}
+
+/* Página inicial e menu lateral agrupados. */
+.pdoc .visao-geral h2 {
+    margin-top: 2rem;
+}
+.pdoc .visao-geral h3 {
+    margin: 1.6rem 0 .2rem;
+    font-size: 1.15rem;
+}
+.pdoc .visao-geral .grupo-descricao {
+    margin-bottom: .5rem;
+    color: var(--muted);
+}
+.pdoc .visao-geral table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.pdoc .visao-geral td {
+    padding: .45rem .6rem;
+    border-top: 1px solid var(--accent);
+    vertical-align: top;
+}
+.pdoc .visao-geral td:first-child {
+    width: 11rem;
+    font-family: var(--font-family-monospace, monospace);
+    white-space: nowrap;
+}
+.pdoc .visao-geral td p {
+    margin: 0;
+}
+nav.pdoc h3.nav-grupo {
+    margin: 1rem 0 .2rem;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--muted);
 }

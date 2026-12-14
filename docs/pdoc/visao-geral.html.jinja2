@@ -1,0 +1,48 @@
+{#- Visão geral na página do pacote: por onde começar e os módulos agrupados por função. -#}
+{% from "grupos.jinja2" import GROUPS %}
+{% macro mod(name) %}{% for sm in module.submodules if sm.name == name %}{{ sm.taken_from | link(text=name) }}{% endfor %}{% endmacro %}
+<section class="visao-geral">
+    <p>
+        O pacote customiza o <code>Blackjack-v1</code> do Gymnasium, treina agentes com Stable-Baselines3
+        (PPO, A2C e DQN) e compara-os com o ambiente original e com políticas de referência.
+    </p>
+
+    <h2>Por onde começar</h2>
+    <ol>
+        <li>{{ mod("envs") }}: <code>ENVS[nome]()</code> cria qualquer ambiente pelo nome, já pronto para o SB3.</li>
+        <li>{{ mod("train") }}: treina um agente num ambiente e grava o modelo e a curva de aprendizagem.</li>
+        <li>{{ mod("evaluate") }}: avalia o modelo, a estratégia básica ou a política ótima e grava um CSV.</li>
+        <li>{{ mod("run_all") }}: corre todos os treinos e avaliações finais, em paralelo e com retoma.</li>
+        <li>{{ mod("analysis") }}: lê esses CSVs e faz a estatística que o notebook de resultados mostra.</li>
+    </ol>
+
+    <h2>Módulos</h2>
+    {% set ns = namespace(grouped=[]) %}
+    {% for title, description, names in GROUPS %}
+        {% set ns.grouped = ns.grouped + names %}
+        <h3>{{ title }}</h3>
+        <p class="grupo-descricao">{{ description }}</p>
+        <table>
+            {% for name in names %}
+                {% for sm in module.submodules if sm.name == name %}
+                    <tr>
+                        <td>{{ sm.taken_from | link(text=name) }}</td>
+                        <td>{{ sm.docstring.split("\n")[0] | to_html | safe }}</td>
+                    </tr>
+                {% endfor %}
+            {% endfor %}
+        </table>
+    {% endfor %}
+    {% set others = module.submodules | rejectattr("name", "in", ns.grouped) | list %}
+    {% if others %}
+        <h3>Outros</h3>
+        <table>
+            {% for sm in others %}
+                <tr>
+                    <td>{{ sm.taken_from | link(text=sm.name) }}</td>
+                    <td>{{ (sm.docstring.split("\n")[0]) | to_html | safe }}</td>
+                </tr>
+            {% endfor %}
+        </table>
+    {% endif %}
+</section>

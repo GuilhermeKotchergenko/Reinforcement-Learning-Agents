@@ -1,0 +1,12 @@
+{#- Grupos de módulos da página inicial e do menu lateral: (título, descrição, módulos).
+    Um módulo novo que não esteja aqui aparece em "Outros". -#}
+{% set GROUPS = [
+    ("Ambientes", "Variantes do Blackjack-v1, todas prontas a treinar no SB3.",
+        ["envs", "hit_penalty", "dealer_h17", "double_down", "card_counting", "challenges", "casino"]),
+    ("Políticas de referência", "Estratégias fixas com que os agentes são comparados.",
+        ["basic_strategy", "optimal_policy"]),
+    ("Treino e avaliação", "Scripts que treinam, avaliam e ajustam os agentes.",
+        ["train", "evaluate", "tune", "run_all"]),
+    ("Análise e visualização", "Leitura dos resultados, estudos do casino e vídeos do agente.",
+        ["analysis", "casino_study", "watch"]),
+] %}
