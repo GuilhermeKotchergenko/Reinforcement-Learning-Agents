@@ -1,3 +1,10 @@
+"""Treinar um agente de Blackjack com PPO, A2C ou DQN e gravar o modelo e a curva de aprendizagem.
+
+Uso:
+    .venv/bin/python -m blackjack.train --env original --algo ppo --seed 0 --timesteps 200000
+    .venv/bin/python -m blackjack.train --env original --algo dqn --hp gamma=1.0 --tag g1
+"""
+
 import argparse
 from pathlib import Path
 import torch
@@ -22,9 +29,16 @@ ALGORITHMS = {
 
 
 def parse_hp_value(text: str) -> int | float | bool | str:
-    """Converte o valor de `--hp chave=valor` no tipo certo.
+    """Converter o valor de `--hp chave=valor` no tipo certo, para o passar ao construtor do SB3.
 
-    "10000" -> int, "1e-3" e "1.0" -> float, "true"/"false" -> bool; o resto fica texto.
+    "10000" -> int, "1e-3" e "1.0" -> float, "true"/"false" (sem distinguir maiúsculas) -> bool;
+    o resto fica texto.
+
+    Args:
+        text (str): Valor depois do "=". Unidade: sem unidade. Intervalo: qualquer string.
+
+    Returns:
+        int | float | bool | str: O valor convertido; o próprio `text` se não for bool nem número.
     """
 
     lowered = text.lower()
@@ -41,10 +55,18 @@ def parse_hp_value(text: str) -> int | float | bool | str:
 
 
 def parse_hp(items: list[str] | None) -> dict[str, int | float | bool | str]:
-    """Converte a lista de `--hp chave=valor` num dicionário para o construtor do algoritmo.
+    """Converter a lista de `--hp chave=valor` num dicionário para o construtor do algoritmo.
+
+    Args:
+        items (list[str] | None): Itens `chave=valor` (espaços à volta da chave e do valor são
+            ignorados). Unidade: sem unidade. Intervalo: None ou qualquer lista de strings.
+
+    Returns:
+        dict[str, int | float | bool | str]: {chave: valor convertido por `parse_hp_value`};
+            vazio se `items` for None ou vazio.
 
     Raises:
-        ValueError: Se um item não tiver a forma chave=valor ou repetir uma chave.
+        ValueError: Se um item não tiver "=", tiver a chave ou o valor vazios, ou repetir uma chave.
     """
 
     hyperparams = {}
@@ -65,7 +87,23 @@ def parse_hp(items: list[str] | None) -> dict[str, int | float | bool | str]:
 
 
 class LearningCurveCallback(BaseCallback):
-    """Avalia periodicamente o agente durante o treino."""
+    """Callback do SB3 que avalia o agente a intervalos fixos e grava a curva de aprendizagem.
+
+    Em cada avaliação joga `eval_episodes` mãos com a política determinística do modelo e acrescenta
+    ao CSV uma linha `timesteps,mean_return`.
+
+    Attributes:
+        eval_env (gym.Env): Ambiente separado, só para avaliar. Não deve ser alterado depois da
+            criação.
+        curve_path (Path): Caminho do CSV da curva. Não deve ser alterado depois da criação.
+        eval_freq (int): Passos de treino entre avaliações. Não deve ser alterado depois da criação.
+        eval_episodes (int): Mãos jogadas em cada avaliação. Não deve ser alterado depois da
+            criação.
+        eval_seed (int): Seed das mãos de cada avaliação (as mesmas mãos em todos os pontos).
+            Não deve ser alterado depois da criação.
+        next_eval (int): Passo de treino a partir do qual se faz a próxima avaliação.
+            Atualizado por `_on_step`.
+    """
 
     def __init__(
             self,
@@ -75,14 +113,18 @@ class LearningCurveCallback(BaseCallback):
             eval_episodes: int,
             eval_seed: int = 10000,
     ):
-        """Inicializa o callback de avaliação.
+        """Criar o callback de avaliação; a primeira avaliação é ao passo `eval_freq`.
 
         Args:
-            eval_env (gym.Env): Ambiente separado para avaliação.
-            curve_path (Path): Caminho do CSV da curva.
-            eval_freq (int): Intervalo de passos entre avaliações.
-            eval_episodes (int): Número de episódios por avaliação.
-            eval_seed (int): Seed utilizada nas avaliações.
+            eval_env (gym.Env): Ambiente separado para avaliação, com a mesma observação do
+                ambiente de treino. Unidade: sem unidade. Intervalo: um ambiente de `ENVS`.
+            curve_path (Path): Caminho do CSV da curva (a pasta é criada no início do treino).
+                Unidade: sem unidade. Intervalo: qualquer caminho gravável.
+            eval_freq (int): Intervalo entre avaliações. Unidade: passos de treino.
+                Intervalo: inteiro ≥ 1.
+            eval_episodes (int): Mãos jogadas por avaliação. Unidade: mãos. Intervalo: inteiro ≥ 1.
+            eval_seed (int): Seed das mãos de cada avaliação. Unidade: sem unidade.
+                Intervalo: inteiro ≥ 0.
         """
 
         super().__init__()
@@ -96,7 +138,10 @@ class LearningCurveCallback(BaseCallback):
         self.next_eval = eval_freq
 
     def _on_training_start(self) -> None:
-        """Inicializa o ficheiro CSV da curva de aprendizagem."""
+        """Criar (ou reescrever) o CSV da curva, só com o cabeçalho, no início do treino.
+
+        Cria também a pasta do ficheiro, se faltar.
+        """
 
         self.curve_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -105,10 +150,15 @@ class LearningCurveCallback(BaseCallback):
                 writer.writerow(["timesteps", "mean_return"])
 
     def _on_step(self) -> bool:
-        """Avalia o modelo quando é atingido o intervalo definido.
+        """Avaliar o modelo e acrescentar um ponto à curva quando se chega a `next_eval`.
+
+        Chamado pelo SB3 depois de cada passo (vetorizado) do ambiente. Se `num_timesteps` já
+        chegou a `next_eval`, joga `eval_episodes` mãos com a política determinística, acrescenta
+        `timesteps,mean_return` ao CSV e passa `next_eval` para o primeiro múltiplo de
+        `eval_freq` acima de `num_timesteps`.
 
         Returns:
-            bool: Indica se o treino deve continuar.
+            bool: Sempre True (o treino nunca é parado aqui).
         """
 
         if self.num_timesteps < self.next_eval:
@@ -117,6 +167,18 @@ class LearningCurveCallback(BaseCallback):
         policy_table, _ = build_policy_table(self.eval_env, self.model)
 
         def policy(obs: np.ndarray) -> int:
+            """Devolver a ação determinística do modelo para `obs`, lida da tabela de política.
+
+            Args:
+                obs (np.ndarray): Observação achatada do ambiente de avaliação. Unidade: sem
+                    unidade. Intervalo: uma das observações enumeradas na tabela.
+
+            Returns:
+                int: Ação escolhida pelo modelo, uma ação válida do ambiente.
+
+            Raises:
+                KeyError: Se `obs` não estiver na tabela de política.
+            """
             return policy_table[obs.tobytes()]
 
         returns = play_episodes(
@@ -151,29 +213,50 @@ def train(
     tag: str | None = None,
     eval_seed: int = 10000,
 ) -> Path:
-    """Treina um agente de Blackjack e guarda o modelo treinado.
+    """Treinar um agente de Blackjack e gravar o modelo, a curva, o monitor e o TensorBoard.
 
-        Args:
-            env_name (str): Nome do ambiente registado em ENVS.
-            algo_name (str): Algoritmo de aprendizagem (PPO ou DQN).
-            seed (int): Seed utilizada para garantir a reprodutibilidade.
-            timesteps (int): Número de passos solicitados para treino.
-            results_dir (Path): Diretório onde são guardados os resultados.
-            n_envs (int): Número de ambientes utilizados durante o treino.
-            eval_freq (int): Intervalo de passos entre avaliações.
-            eval_episodes (int): Número de episódios por avaliação.
-            hyperparams (dict | None): Hiperparâmetros passados ao construtor do algoritmo
-                (Tarefa G); os que faltam ficam nos padrões do SB3.
-            tag (str | None): Acrescentada ao nome de todos os ficheiros de saída, para não
-                sobrescrever a execução padrão.
-            eval_seed (int): Seed das mãos jogadas em cada ponto da curva de aprendizagem.
+    Grava em `results_dir`: `models/<run_name>.zip`, `curves/<run_name>.csv`,
+    `monitor/<run_name>.monitor.csv` (ou `monitor/<run_name>/` com vários ambientes) e
+    `tb/<run_name>_*`. O PyTorch fica limitado a uma thread, para correr vários treinos em paralelo.
 
-        Returns:
-            Path: Caminho para o ficheiro do modelo treinado.
+    Args:
+        env_name (str): Ambiente de treino. Unidade: sem unidade. Intervalo: qualquer chave de
+            `ENVS`.
+        algo_name (str): Algoritmo. Unidade: sem unidade. Intervalo: "ppo", "a2c" ou "dqn"
+            (chaves de `ALGORITHMS`).
+        seed (int): Seed do modelo e do ambiente de treino, para a reprodutibilidade.
+            Unidade: sem unidade. Intervalo: inteiro ≥ 0.
+        timesteps (int): Passos de treino pedidos ao `learn` (o PPO acaba a iteração de 2048
+            passos, por isso pode passar). Unidade: passos de treino. Intervalo: inteiro ≥ 1.
+        results_dir (Path): Pasta raiz dos resultados (as subpastas são criadas). Unidade: sem
+            unidade. Intervalo: qualquer caminho gravável.
+        n_envs (int): Ambientes de treino em paralelo (vetorizados). Unidade: ambientes.
+            Intervalo: 1 no DQN e no A2C; divisor de 2048 no PPO.
+        eval_freq (int): Intervalo entre pontos da curva. Unidade: passos de treino.
+            Intervalo: inteiro ≥ 1.
+        eval_episodes (int): Mãos jogadas em cada ponto da curva. Unidade: mãos.
+            Intervalo: inteiro ≥ 1.
+        hyperparams (dict | None): Hiperparâmetros passados ao construtor do algoritmo
+            (Tarefa G); os que faltam ficam nos valores por omissão do SB3 (no PPO,
+            `n_steps` = 2048 // `n_envs`, a não ser que venha aqui). Unidade: sem unidade.
+            Intervalo: nomes aceites pelo construtor do algoritmo, ou None.
+        tag (str | None): Acrescentada ao nome de todos os ficheiros de saída, para não
+            reescrever a execução por omissão. Unidade: sem unidade. Intervalo: None ou letras,
+            dígitos, "." e "-".
+        eval_seed (int): Seed das mãos jogadas em cada ponto da curva de aprendizagem.
+            Unidade: sem unidade. Intervalo: inteiro ≥ 0.
 
-        Raises:
-            ValueError: Se o número de ambientes for inválido ou incompatível com o algoritmo escolhido.
-        """
+    Returns:
+        Path: Caminho do modelo gravado, `results_dir/models/<run_name>.zip`.
+
+    Raises:
+        ValueError: Se `n_envs` < 1, `n_envs` > 1 com DQN ou A2C, `n_envs` não dividir 2048 com
+            PPO, `eval_freq` < 1, `eval_episodes` < 1, ou `tag` tiver caracteres fora de letras,
+            dígitos, "." e "-".
+        KeyError: Se `env_name` não for uma chave de `ENVS` ou `algo_name` não for uma chave de
+            `ALGORITHMS`.
+        TypeError: Se `hyperparams` tiver um nome que o construtor do algoritmo não aceite.
+    """
 
     # Limita o PyTorch a uma thread para reduzir a sobrecarga computacional e facilitar a execução de treinos em paralelo.
     torch.set_num_threads(1)
@@ -286,7 +369,12 @@ def train(
             eval_env.close()
 
 def main() -> None:
-    """Interpreta os argumentos do terminal e inicia o treino."""
+    """Ler os argumentos da linha de comandos e treinar um agente com eles.
+
+    Raises:
+        SystemExit: Se os argumentos forem inválidos para o argparse, ou se um `--hp` ou a
+            `--tag` forem inválidos.
+    """
 
     parser = argparse.ArgumentParser(
         description="Train a Blackjack agent"

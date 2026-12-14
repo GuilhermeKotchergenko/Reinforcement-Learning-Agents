@@ -1,3 +1,4 @@
+"""Reúne em `ENVS` as funções que criam cada ambiente de Blackjack já pronto a usar no SB3."""
 import gymnasium as gym
 from gymnasium.wrappers import FlattenObservation
 from blackjack.hit_penalty import make_hit_penalty_env
@@ -8,11 +9,19 @@ from blackjack.casino import make_casino_env
 
 
 def make_env(**kwargs) -> gym.Env:
-    """Blackjack-v1 original, pronto para o SB3.
+    """Criar o Blackjack-v1 original, já pronto a usar no SB3.
 
-    O SB3 não aceita observação Tuple (soma, carta do dealer, ás usável),
-    então achatamos para um vetor one-hot. As customizações entram aqui
-    como wrappers extras (reward, estado, regras).
+    O SB3 não aceita a observação Tuple (soma, carta do dealer, ás usável), por isso
+    é achatada num vetor one-hot com `FlattenObservation`.
+
+    Args:
+        **kwargs: Argumentos passados a `gym.make("Blackjack-v1")`, ex. `natural`, `sab`,
+            `render_mode`.
+
+    Returns:
+        gym.Env: Ambiente com `FlattenObservation` (observação one-hot de 45 posições:
+            32 da soma, 11 da carta do dealer e 2 do ás usável) e ações 0 (parar) e
+            1 (pedir carta).
     """
     return FlattenObservation(gym.make("Blackjack-v1", **kwargs))
 

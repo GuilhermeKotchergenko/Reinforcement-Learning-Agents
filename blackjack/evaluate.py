@@ -1,3 +1,10 @@
+"""Avalia políticas de Blackjack (modelos SB3 treinados, estratégia básica ou ótima) e grava CSV.
+
+Uso:
+    .venv/bin/python -m blackjack.evaluate --env original --algo ppo --seed 0 [--stochastic]
+    .venv/bin/python -m blackjack.evaluate --env original --policy basic [--episodes 100000]
+    .venv/bin/python -m blackjack.evaluate --env original --algo dqn --challenge push_loses --p 0.5
+"""
 from collections.abc import Callable
 from itertools import product
 from pathlib import Path
@@ -27,13 +34,26 @@ def make_run_name(
         seed: int,
         tag: str | None = None,
 ) -> str:
-    """Nome de uma execução, usado em todos os ficheiros de resultados.
+    """Devolver o nome de uma execução, usado em todos os ficheiros de resultados.
 
     Sem tag: `<env>_<algo>_s<seed>`. Com tag: `<env>_<algo>_s<seed>_<tag>`, para que
-    execuções com outros hiperparâmetros não sobrescrevam a execução padrão.
+    execuções com outros hiperparâmetros não sobrescrevam a execução por omissão.
+
+    Args:
+        env_name (str): Nome do ambiente. Sem unidade. Intervalo: qualquer string
+            (normalmente uma chave de ENVS).
+        algo_name (str): Nome do algoritmo. Sem unidade. Intervalo: qualquer string
+            (normalmente "ppo", "dqn" ou "a2c").
+        seed (int): Seed do treino. Sem unidade. Intervalo: qualquer inteiro.
+        tag (str | None): Etiqueta opcional da execução. Sem unidade. Intervalo: None ou
+            string não vazia só com letras, dígitos, "." e "-".
+
+    Returns:
+        str: Nome da execução, sem extensão.
 
     Raises:
-        ValueError: Se a tag tiver caracteres fora de letras, dígitos, "." e "-".
+        ValueError: Se `tag` não for None e estiver vazia ou tiver caracteres fora de
+            letras, dígitos, "." e "-".
     """
 
     run_name = f"{env_name}_{algo_name}_s{seed}"
@@ -54,16 +74,25 @@ def play_episodes(
         episodes: int,
         seed: int,
 ) -> list[float]:
-    """Simula episódios de avaliação utilizando uma política.
+    """Jogar episódios com uma política e devolver o retorno real de cada um, para avaliação.
+
+    A seed só é passada ao `reset` do primeiro episódio; os seguintes continuam a mesma
+    sequência aleatória. Se o ambiente puser `info["game_reward"]` num passo, o retorno do
+    episódio é a soma desses valores (sem penalizações de treino); senão, é a soma das
+    recompensas.
 
     Args:
-        env (gym.Env): Ambiente utilizado na avaliação.
-        policy (Callable): Função que recebe uma observação e devolve a ação a realizar.
-        episodes (int): Número de episódios a simular.
-        seed (int): Seed utilizada na avaliação.
+        env (gym.Env): Ambiente onde os episódios são jogados. Sem unidade.
+            Intervalo: qualquer ambiente Gymnasium compatível com `policy`.
+        policy (Callable[[np.ndarray], int]): Função que recebe uma observação e devolve a
+            ação a realizar. Sem unidade. Intervalo: ações válidas de `env.action_space`.
+        episodes (int): Número de episódios a jogar. Unidade: episódios (uma mão na maioria
+            dos ambientes, uma sessão no casino). Intervalo: inteiro ≥ 0 (0 devolve lista vazia).
+        seed (int): Seed do primeiro `reset`. Sem unidade. Intervalo: inteiro ≥ 0.
 
     Returns:
-        list[float]: Retorno real de cada episódio.
+        list[float]: Retorno real de cada episódio, com `episodes` elementos. Unidade:
+            unidades de aposta. Intervalo: depende do ambiente (no original, -1, 0 ou 1).
     """
 
     returns=[]
@@ -105,16 +134,19 @@ def play_episodes(
 def calculate_metrics(
         returns: list[float],
 ) -> dict[str, float]:
-    """Calcula as métricas de desempenho de uma avaliação.
+    """Calcular as métricas de desempenho de uma avaliação a partir dos retornos dos episódios.
 
     Args:
-        returns (list[float]): Retorno real de cada episódio
+        returns (list[float]): Retorno real de cada episódio. Unidade: unidades de aposta.
+            Intervalo: lista não vazia de reais.
 
     Returns:
-        dict[str, float]: Dicionário com o retorno médio, desvio-padrão e taxas de vitórias, empates e derrotas.
+        dict[str, float]: `mean_return` e `std_return` (média e desvio-padrão populacional,
+            em unidades de aposta) e `win_rate`, `draw_rate` e `loss_rate` (fração de
+            retornos > 0, = 0 e < 0, entre 0 e 1).
 
     Raises:
-        ValueError: Se a lista de retornos estiver vazia.
+        ValueError: Se `returns` estiver vazia.
     """
 
     if not returns:
@@ -134,13 +166,21 @@ def calculate_metrics(
 def enumerate_observations(
         env: gym.Env,
 ) -> tuple[list[tuple[int, ...]], np.ndarray]:
-    """Enumera e transforma todas as observações do ambiente.
+    """Enumerar todos os estados possíveis do ambiente e as respetivas observações achatadas.
+
+    Percorre o produto cartesiano de todos os valores de cada campo, incluindo estados
+    inalcançáveis (ex.: soma 0 ou 31), para se poder tabelar a política em todos eles.
 
     Args:
-        env (gym.Env): Ambiente com FlattenObservation.
+        env (gym.Env): Ambiente embrulhado diretamente em `FlattenObservation`, cujo espaço
+            interno é um Tuple de Discrete. Sem unidade. Intervalo: qualquer ambiente de ENVS.
 
     Returns:
-        tuple: Lista de estados originais e array com as respetivas observações achatadas.
+        tuple[list[tuple[int, ...]], np.ndarray]: Lista de estados no formato original e
+            array com uma observação achatada (one-hot) por estado, na mesma ordem.
+
+    Raises:
+        ValueError: Se `env` não for um `FlattenObservation`.
     """
 
     if not isinstance(env, FlattenObservation):
@@ -166,14 +206,20 @@ def build_policy_table(
         env: gym.Env,
         model: BaseAlgorithm,
 ) -> tuple[dict[bytes, int], list[tuple[int, ...]]]:
-    """Constrói a tabela de políticas determinística do modelo.
+    """Construir a tabela da política determinística do modelo para todos os estados do ambiente.
 
     Args:
-        env (gym.Env): Ambiente utilizado na avaliação.
-        model (BaseAlgorithm): Modelo responsável por escolher as ações.
+        env (gym.Env): Ambiente com `FlattenObservation` para o qual o modelo foi treinado.
+            Sem unidade. Intervalo: qualquer ambiente de ENVS.
+        model (BaseAlgorithm): Modelo SB3 que escolhe as ações (`predict` determinístico).
+            Sem unidade. Intervalo: modelo treinado com a mesma observação que `env`.
 
     Returns:
-        tuple: Dicionário que associa observações a ações e lista de estados com as respetivas ações.
+        tuple[dict[bytes, int], list[tuple[int, ...]]]: Dicionário que associa os bytes de
+            cada observação achatada à ação, e linhas `(*estado, ação)` para exportar em CSV.
+
+    Raises:
+        ValueError: Se `env` não for um `FlattenObservation`.
     """
 
     states, observations = enumerate_observations(env)
@@ -197,19 +243,22 @@ def build_policy_table(
 def build_basic_policy(
         env: gym.Env,
 ) -> Callable[[np.ndarray], int]:
-    """Constrói a política da estratégia básica.
+    """Construir a política da estratégia básica como função de observação achatada para ação.
 
     Serve para qualquer ambiente com a observação original (soma, carta do dealer, ás usável)
-    e só as ações parar e pedir carta (ex.: original, hit_penalty, dealer_h17).
+    e só as ações parar e pedir carta (ex.: original, hit_penalty, dealer_h17, finite_deck).
 
     Args:
-        env (gym.Env): Ambiente de Blackjack com FlattenObservation.
+        env (gym.Env): Ambiente de Blackjack com `FlattenObservation`. Sem unidade.
+            Intervalo: ambiente com observação de 3 campos e 2 ações.
 
     Returns:
-        Callable[[np.ndarray], int]: Função que recebe uma observação achatada e devolve a ação correspondente.
+        Callable[[np.ndarray], int]: Função que recebe uma observação achatada e devolve a
+            ação da estratégia básica (0 = parar, 1 = pedir carta).
 
     Raises:
-        ValueError: Se a observação ou as ações do ambiente forem diferentes das do original.
+        ValueError: Se `env` não for um `FlattenObservation`, ou se a observação não tiver
+            3 campos ou o espaço de ações não tiver 2 ações.
     """
 
     if not isinstance(env, FlattenObservation):
@@ -237,6 +286,18 @@ def build_basic_policy(
         policy_table[obs.tobytes()] = action
 
     def policy(obs: np.ndarray) -> int:
+        """Devolver a ação da estratégia básica para a observação, a partir da tabela.
+
+        Args:
+            obs (np.ndarray): Observação achatada (one-hot) do ambiente. Sem unidade.
+                Intervalo: uma das observações enumeradas, com o mesmo dtype.
+
+        Returns:
+            int: Ação a realizar.
+
+        Raises:
+            KeyError: Se `obs` não for uma das observações da tabela.
+        """
         return policy_table[obs.tobytes()]
 
     return policy
@@ -246,10 +307,25 @@ def build_optimal_policy(
         env: gym.Env,
         env_name: str,
 ) -> Callable[[np.ndarray], int]:
-    """Constrói a política ótima (programação dinâmica, baralho infinito) de `OPTIMAL[env_name]`.
+    """Construir a política ótima de `OPTIMAL[env_name]` (programação dinâmica, baralho infinito).
+
+    Estados inalcançáveis ficam em "parar" (0). Com observação de 3 campos usa-se a decisão
+    sem a opção de dobrar (`can_double = 0`).
+
+    Args:
+        env (gym.Env): Ambiente com `FlattenObservation` onde a política vai jogar. Sem
+            unidade. Intervalo: o ambiente de ENVS correspondente a `env_name`.
+        env_name (str): Nome do ambiente, que escolhe as regras resolvidas. Sem unidade.
+            Intervalo: uma chave de `OPTIMAL` ("original", "hit_penalty", "dealer_h17",
+            "double_down").
+
+    Returns:
+        Callable[[np.ndarray], int]: Função que recebe uma observação achatada e devolve a
+            ação ótima (0 = parar, 1 = pedir carta, 2 = dobrar).
 
     Raises:
-        ValueError: Se o ambiente não tiver solução exata em `OPTIMAL` (ex.: baralho finito).
+        ValueError: Se `env_name` não for uma chave de `OPTIMAL` (ex.: finite_deck) ou se
+            `env` não for um `FlattenObservation`.
     """
 
     if env_name not in OPTIMAL:
@@ -269,6 +345,18 @@ def build_optimal_policy(
     }
 
     def policy(obs: np.ndarray) -> int:
+        """Devolver a ação da política ótima para a observação, a partir da tabela.
+
+        Args:
+            obs (np.ndarray): Observação achatada (one-hot) do ambiente. Sem unidade.
+                Intervalo: uma das observações enumeradas, com o mesmo dtype.
+
+        Returns:
+            int: Ação a realizar.
+
+        Raises:
+            KeyError: Se `obs` não for uma das observações da tabela.
+        """
         return policy_table[obs.tobytes()]
 
     return policy
@@ -279,10 +367,24 @@ def make_play_env(
         challenge: str | None,
         p: float | None,
 ) -> gym.Env:
-    """Ambiente onde as mãos são jogadas: o próprio `env` ou o desafio, sem retreinar.
+    """Devolver o ambiente onde as mãos são jogadas: o próprio `env` ou o desafio, sem retreinar.
+
+    Args:
+        env (gym.Env): Ambiente de treino da política. Sem unidade. Intervalo: qualquer
+            ambiente de ENVS.
+        challenge (str | None): Desafio onde jogar; None joga no próprio `env`. Sem unidade.
+            Intervalo: None ou uma chave de CHALLENGES.
+        p (float | None): Intensidade do desafio; ignorado sem desafio. Unidade: probabilidade.
+            Intervalo: entre 0 e 1 (obrigatório quando há desafio).
+
+    Returns:
+        gym.Env: `env` se `challenge` for None; senão, um novo ambiente de desafio com
+            `FlattenObservation`, que quem chama deve fechar.
 
     Raises:
-        ValueError: Se o desafio tiver outra observação ou outras ações que `env`.
+        KeyError: Se `challenge` não for None nem uma chave de CHALLENGES.
+        ValueError: Se `p` estiver fora de [0, 1], ou se o desafio tiver outra observação ou
+            outras ações que `env`.
     """
 
     if challenge is None:
@@ -313,22 +415,42 @@ def evaluate_model(
         challenge: str | None = None,
         p: float | None = None,
 ) -> tuple[dict[str, float], list[tuple[int, ...]]]:
-    """Avalia um modelo previamente treinado.
+    """Avaliar um modelo já treinado e gravar as métricas e a tabela da política em CSV.
+
+    Carrega `results_dir/models/<run>.zip`, joga `episodes` episódios e grava
+    `results_dir/eval/<run>….csv` e `results_dir/policies/<run>.csv`. A tabela da política
+    é sempre a determinística no ambiente de treino. Fixa o torch a 1 thread.
 
     Args:
-        env_name (str): Nome do ambiente de Blackjack.
-        algo_name (str): Algoritmo utilizado no treino.
-        seed (int): Seed utilizada no treino do modelo.
-        episodes (int): Número de episódios de avaliação.
-        results_dir (Path): Diretório dos resultados.
-        eval_seed (int): Seed utilizada durante a avaliação.
-        stochastic (bool): Indica se a avaliação utiliza uma política estocástica em vez de determinística.
-        tag (str | None): Tag do treino (ver make_run_name); também entra nos ficheiros da avaliação.
-        challenge (str | None): Desafio de `CHALLENGES` onde o modelo joga, sem retreinar.
-        p (float | None): Intensidade do desafio, entre 0 e 1.
+        env_name (str): Ambiente onde o modelo foi treinado. Sem unidade.
+            Intervalo: uma chave de ENVS.
+        algo_name (str): Algoritmo do treino. Sem unidade. Intervalo: "ppo", "dqn" ou "a2c".
+        seed (int): Seed do treino, só usada no nome da execução. Sem unidade.
+            Intervalo: qualquer inteiro.
+        episodes (int): Número de episódios de avaliação. Unidade: episódios.
+            Intervalo: inteiro ≥ 1.
+        results_dir (Path): Pasta dos resultados. Sem unidade. Intervalo: qualquer caminho.
+        eval_seed (int): Seed da avaliação (cartas e, se `stochastic`, escolha das ações).
+            Sem unidade. Intervalo: inteiro ≥ 0.
+        stochastic (bool): Se True, amostra as ações da política do modelo em vez de usar a
+            ação determinística. Sem unidade. Intervalo: True/False.
+        tag (str | None): Tag do treino (ver `make_run_name`); também entra nos ficheiros da
+            avaliação. Sem unidade. Intervalo: None ou tag válida.
+        challenge (str | None): Desafio onde o modelo joga, sem retreinar. Sem unidade.
+            Intervalo: None ou uma chave de CHALLENGES.
+        p (float | None): Intensidade do desafio. Unidade: probabilidade. Intervalo: entre
+            0 e 1, obrigatório com `challenge`; ignorado sem desafio.
 
     Returns:
-        tuple: Métricas de avaliação e linhas da tabela de políticas.
+        tuple[dict[str, float], list[tuple[int, ...]]]: Métricas da avaliação (ver
+            `calculate_metrics`) e linhas `(*estado, ação)` da tabela da política.
+
+    Raises:
+        FileNotFoundError: Se o ficheiro do modelo não existir.
+        KeyError: Se `algo_name`, `env_name` ou `challenge` não forem chaves de
+            ALGORITHMS, ENVS ou CHALLENGES.
+        ValueError: Se `tag` for inválida, `episodes` ≤ 0, `p` fora de [0, 1] ou o desafio
+            for incompatível com o ambiente.
     """
 
     from blackjack.train import ALGORITHMS
@@ -359,12 +481,33 @@ def evaluate_model(
             model.set_random_seed(eval_seed)
 
             def policy(obs: np.ndarray) -> int:
+                """Amostrar uma ação da política estocástica do modelo para a observação.
+
+                Args:
+                    obs (np.ndarray): Observação achatada (one-hot) do ambiente. Sem unidade.
+                        Intervalo: observação válida de `env`.
+
+                Returns:
+                    int: Ação amostrada.
+                """
                 action, _ = model.predict(obs, deterministic=False)
                 return int(action.item())
 
         else:
             # Consulta as ações determinísticas calculadas previamente.
             def policy(obs: np.ndarray) -> int:
+                """Devolver a ação determinística do modelo, já calculada na tabela da política.
+
+                Args:
+                    obs (np.ndarray): Observação achatada (one-hot) do ambiente. Sem unidade.
+                        Intervalo: uma das observações enumeradas, com o mesmo dtype.
+
+                Returns:
+                    int: Ação a realizar.
+
+                Raises:
+                    KeyError: Se `obs` não for uma das observações da tabela.
+                """
                 return policy_table[obs.tobytes()]
 
         returns = play_episodes(
@@ -416,23 +559,34 @@ def evaluate_basic(
         p: float | None = None,
         policy_name: str = "basic",
 ) -> dict[str, float]:
-    """Avalia uma política fixa: a estratégia básica ou a ótima (`policy_name="optimal"`).
+    """Avaliar uma política fixa (estratégia básica ou ótima) e gravar as métricas em CSV.
+
+    Grava `results_dir/eval/<env>_<policy_name>….csv`. Fixa o torch a 1 thread.
 
     Args:
-        env_name (str): Nome do ambiente.
-        episodes (int): Número de episódios de avaliação.
-        results_dir (Path): Diretório dos resultados.
-        eval_seed (int): Seed utilizada na avaliação.
-        challenge (str | None): Desafio de `CHALLENGES` onde a estratégia joga.
-        p (float | None): Intensidade do desafio, entre 0 e 1.
-        policy_name (str): "basic" ou "optimal"; também é o `algo` no CSV.
+        env_name (str): Ambiente onde a política joga. Sem unidade. Intervalo: uma chave
+            de ENVS.
+        episodes (int): Número de episódios de avaliação. Unidade: episódios.
+            Intervalo: inteiro ≥ 1.
+        results_dir (Path): Pasta dos resultados. Sem unidade. Intervalo: qualquer caminho.
+        eval_seed (int): Seed da avaliação. Sem unidade. Intervalo: inteiro ≥ 0.
+        challenge (str | None): Desafio onde a política joga. Sem unidade. Intervalo: None
+            ou uma chave de CHALLENGES.
+        p (float | None): Intensidade do desafio. Unidade: probabilidade. Intervalo: entre
+            0 e 1, obrigatório com `challenge`; ignorado sem desafio.
+        policy_name (str): "optimal" usa a política ótima; qualquer outro valor usa a
+            estratégia básica. Também é o `algo` no CSV. Sem unidade.
+            Intervalo: "basic" ou "optimal".
 
     Returns:
-        dict[str, float]: Métricas da avaliação.
+        dict[str, float]: Métricas da avaliação (ver `calculate_metrics`).
 
     Raises:
+        KeyError: Se `env_name` não for chave de ENVS ou `challenge` não for chave de
+            CHALLENGES.
         ValueError: Se a política não servir para o ambiente (ex.: basic no double_down,
-            optimal no finite_deck).
+            optimal no finite_deck), `episodes` ≤ 0, `p` fora de [0, 1] ou o desafio for
+            incompatível com o ambiente.
     """
 
     torch.set_num_threads(1)
@@ -489,23 +643,39 @@ def save_evaluation_results(
         challenge: str | None = None,
         p: float | None = None,
 ) -> Path:
-    """Guarda os resultados de uma avaliação num ficheiro CSV.
+    """Gravar os resultados de uma avaliação num CSV de uma linha em `results_dir/eval`.
+
+    Cria a pasta se for preciso e sobrescreve o ficheiro se já existir. Para "basic" e
+    "optimal" o nome é `<env>_<algo>`; para os outros, o de `make_run_name`.
 
     Args:
-        env_name (str): Nome do ambiente.
-        algo_name (str): Algoritmo ou estratégia utilizada.
-        seed (int | None): Seed de treino, quando aplicável.
-        episodes (int): Número de episódios avaliados.
-        metrics (dict[str, float]): Métricas da avaliação.
-        results_dir (Path): Diretório dos resultados.
-        eval_seed (int): Seed de avaliação, guardada para se saber que mãos foram jogadas.
-        stochastic (bool): Acrescenta o sufixo reservado "__stochastic" ao nome do CSV se for True.
-        tag (str | None): Tag do treino, no nome do ficheiro e na coluna `tag` (vazia sem tag).
-        challenge (str | None): Desafio, no nome do ficheiro (`_<challenge>_p<p>`) e na coluna `challenge`.
+        env_name (str): Nome do ambiente. Sem unidade. Intervalo: qualquer string
+            (normalmente uma chave de ENVS).
+        algo_name (str): Algoritmo ou estratégia avaliada. Sem unidade. Intervalo: "ppo",
+            "dqn", "a2c", "basic" ou "optimal".
+        seed (int | None): Seed do treino; None nas estratégias fixas (coluna vazia).
+            Sem unidade. Intervalo: None ou qualquer inteiro.
+        episodes (int): Número de episódios avaliados. Unidade: episódios.
+            Intervalo: inteiro ≥ 1.
+        metrics (dict[str, float]): Métricas da avaliação, uma coluna por chave (ver
+            `calculate_metrics`). Unidade: a de cada métrica. Intervalo: qualquer dicionário.
+        results_dir (Path): Pasta dos resultados. Sem unidade. Intervalo: qualquer caminho.
+        eval_seed (int): Seed da avaliação, gravada para se saber que mãos foram jogadas.
+            Sem unidade. Intervalo: qualquer inteiro.
+        stochastic (bool): Se True, acrescenta o sufixo reservado "__stochastic" ao nome do
+            CSV. Sem unidade. Intervalo: True/False.
+        tag (str | None): Tag do treino, no nome do ficheiro (exceto em "basic"/"optimal") e
+            na coluna `tag` (vazia sem tag). Sem unidade. Intervalo: None ou tag válida.
+        challenge (str | None): Desafio, no nome do ficheiro (`_<challenge>_p<p>`) e na
+            coluna `challenge`. Sem unidade. Intervalo: None ou uma chave de CHALLENGES.
         p (float | None): Intensidade do desafio, na coluna `p` (vazia sem desafio).
+            Unidade: probabilidade. Intervalo: entre 0 e 1, obrigatório com `challenge`.
 
     Returns:
-        Path: Caminho do ficheiro CSV criado.
+        Path: Caminho do ficheiro CSV gravado.
+
+    Raises:
+        ValueError: Se `tag` for inválida e `algo_name` não for "basic" nem "optimal".
     """
 
     eval_dir = results_dir / "eval"
@@ -554,18 +724,29 @@ def save_policy_table(
         results_dir: Path = Path("results"),
         tag: str | None = None,
 ) -> Path:
-    """Guarda a tabela de políticas num ficheiro CSV.
+    """Gravar a tabela da política em `results_dir/policies/<run>.csv`, uma linha por estado.
+
+    Cria a pasta se for preciso e sobrescreve o ficheiro se já existir. As colunas são as do
+    estado de `env_name` (campos desconhecidos ficam `field_<n>`) seguidas de `action`.
 
     Args:
-        env_name (str): Nome do ambiente.
-        algo_name (str): Algoritmo utilizado no treino.
-        seed (int): Seed utilizada no treino.
-        rows (list[tuple[int, ...]]): Estados e respetivas ações.
-        results_dir (Path): Diretório dos resultados.
-        tag (str | None): Tag do treino, acrescentada ao nome do ficheiro.
+        env_name (str): Nome do ambiente, que escolhe os nomes das colunas. Sem unidade.
+            Intervalo: qualquer string (normalmente uma chave de ENVS).
+        algo_name (str): Algoritmo do treino. Sem unidade. Intervalo: qualquer string
+            (normalmente "ppo", "dqn" ou "a2c").
+        seed (int): Seed do treino. Sem unidade. Intervalo: qualquer inteiro.
+        rows (list[tuple[int, ...]]): Linhas `(*estado, ação)`, todas com o mesmo número
+            de campos. Sem unidade. Intervalo: lista não vazia.
+        results_dir (Path): Pasta dos resultados. Sem unidade. Intervalo: qualquer caminho.
+        tag (str | None): Tag do treino, acrescentada ao nome do ficheiro. Sem unidade.
+            Intervalo: None ou tag válida (ver `make_run_name`).
 
     Returns:
-        Path: Caminho do ficheiro CSV criado.
+        Path: Caminho do ficheiro CSV gravado.
+
+    Raises:
+        ValueError: Se `tag` for inválida.
+        IndexError: Se `rows` estiver vazia.
     """
 
     policies_dir = results_dir / "policies"
@@ -608,7 +789,17 @@ def save_policy_table(
 
 
 def main() -> None:
-    """Processa os argumentos e executa a avaliação."""
+    """Ler os argumentos da linha de comandos, correr a avaliação pedida e mostrar as métricas.
+
+    Com `--policy` avalia a estratégia básica ou ótima; com `--algo`, um modelo treinado.
+    As métricas são escritas no ecrã.
+
+    Raises:
+        SystemExit: Se os argumentos forem inválidos (ex.: `--episodes` ≤ 0, `--challenge`
+            sem `--p`, `--p` fora de [0, 1], `--stochastic` ou `--tag` com `--policy`) ou se
+            a avaliação lançar ValueError.
+        FileNotFoundError: Se o modelo pedido com `--algo` não existir.
+    """
 
     parser = argparse.ArgumentParser(description="Evaluate a Blackjack policy.")
 

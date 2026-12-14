@@ -1,7 +1,8 @@
-"""Ver o agente a jogar Blackjack-v1: ao vivo numa janela, ou num vídeo explicativo da aprendizagem.
+"""Mostrar o agente a jogar Blackjack-v1, ao vivo numa janela ou num vídeo da aprendizagem.
 
-    python -m blackjack.watch human --model results/models/original_ppo_s0.zip
-    python -m blackjack.watch video --out docs/video-aprendizagem.mp4
+Uso:
+    .venv/bin/python -m blackjack.watch human --model results/models/original_ppo_s0.zip
+    .venv/bin/python -m blackjack.watch video --out docs/video-aprendizagem.mp4
 """
 
 import argparse
@@ -29,15 +30,47 @@ FPS = 10
 
 
 def fmt(x: float) -> str:
+    """Formatar um número com sinal, 3 casas decimais e vírgula, para os textos do vídeo.
+
+    Args:
+        x (float): Valor a formatar, normalmente um retorno médio por mão. Unidade: a do valor
+            (unidades de aposta nos retornos). Intervalo: qualquer real.
+
+    Returns:
+        str: Texto como `+0,123` ou `−0,046`, com o sinal menos tipográfico (U+2212).
+    """
     return f"{x:+.3f}".replace(".", ",").replace("-", "−")
 
 
 def cards(hand: list[int]) -> str:
+    """Converter as cartas de uma mão em texto, com o ás escrito como `A`.
+
+    Args:
+        hand (list[int]): Valores das cartas, como em `env.unwrapped.player`. Unidade: pontos da
+            carta (1 = ás). Intervalo: inteiros de 1 a 10 (as figuras já valem 10).
+
+    Returns:
+        str: Cartas separadas por vírgulas, ex. `A, 10, 5`.
+    """
     return ", ".join("A" if card == 1 else str(card) for card in hand)
 
 
 def describe(env, reveal: bool = False) -> tuple[str, str]:
-    """Texto das mãos do jogador e do dealer; a segunda carta do dealer só aparece no fim."""
+    """Descrever em texto as mãos do jogador e do dealer, para o terminal e para o vídeo.
+
+    Enquanto `reveal` for falso só aparece a primeira carta do dealer; a outra fica como `?`.
+
+    Args:
+        env (gym.Env): Ambiente de Blackjack, com ou sem wrappers, já reiniciado. Unidade: sem
+            unidade. Intervalo: qualquer ambiente cujo `unwrapped` tenha as listas `player` e
+            `dealer` do `BlackjackEnv` do Gymnasium.
+        reveal (bool): Se verdadeiro, mostra todas as cartas e a soma do dealer (fim da mão).
+            Unidade: sem unidade. Intervalo: True ou False.
+
+    Returns:
+        tuple[str, str]: Texto do jogador (cartas, soma e avisos de ás que vale 11 e de passar de
+            21) e texto do dealer.
+    """
 
     game = env.unwrapped
     ace = " (ás vale 11)" if usable_ace(game.player) else ""
@@ -53,6 +86,21 @@ def describe(env, reveal: bool = False) -> tuple[str, str]:
 
 
 def load_model(path: Path, algo: str):
+    """Carregar no CPU um modelo SB3 gravado, para o ver a jogar.
+
+    Args:
+        path (Path): Ficheiro `.zip` do modelo. Unidade: sem unidade. Intervalo: caminho de um
+            ficheiro que exista.
+        algo (str): Algoritmo com que o modelo foi treinado. Unidade: sem unidade. Intervalo:
+            qualquer chave de `blackjack.train.ALGORITHMS` (`ppo`, `dqn` ou `a2c`).
+
+    Returns:
+        BaseAlgorithm: Modelo carregado com `device="cpu"`.
+
+    Raises:
+        SystemExit: Se `path` não existir; a mensagem diz como treinar um modelo no modo `video`.
+        KeyError: Se `algo` não for uma chave de `ALGORITHMS`.
+    """
     from blackjack.train import ALGORITHMS
 
     if not path.exists():
@@ -67,7 +115,22 @@ def load_model(path: Path, algo: str):
 
 
 def watch_live(model_path: Path, algo: str, hands: int, seed: int) -> None:
-    """Abre a janela do pygame do Gymnasium e joga `hands` mãos, escrevendo cada decisão no terminal."""
+    """Mostrar o agente a jogar na janela do pygame e escrever cada decisão no terminal.
+
+    Usa o Blackjack original com `render_mode="human"` e a política determinística do modelo. A mão
+    `i` (a contar de 0) começa com a seed `seed + i`, e há uma pausa de 2 segundos depois de cada
+    mão.
+
+    Args:
+        model_path (Path): Ficheiro `.zip` do modelo. Unidade: sem unidade. Intervalo: caminho de um
+            ficheiro que exista.
+        algo (str): Algoritmo do modelo. Unidade: sem unidade. Intervalo: `ppo`, `a2c` ou `dqn`.
+        hands (int): Número de mãos a jogar. Unidade: mãos. Intervalo: inteiro ≥ 0.
+        seed (int): Seed da primeira mão. Unidade: sem unidade. Intervalo: inteiro ≥ 0.
+
+    Raises:
+        SystemExit: Se `model_path` não existir (vem de `load_model`).
+    """
 
     model = load_model(model_path, algo)
     env = ENVS["original"](render_mode="human")
@@ -94,9 +157,34 @@ def watch_live(model_path: Path, algo: str, hands: int, seed: int) -> None:
 
 
 class Video:
-    """Desenha com o matplotlib e envia os frames ao ffmpeg, sem guardar imagens no disco."""
+    """Vídeo de 1280 × 720 desenhado com o matplotlib e enviado ao ffmpeg, sem imagens no disco.
+
+    Attributes:
+        plt (module): O `matplotlib.pyplot`, já com o backend `Agg`. Não deve ser alterado depois
+            da criação.
+        fps (int): Fotogramas por segundo do vídeo. Não deve ser alterado depois da criação.
+        fig (matplotlib.figure.Figure): Figura de 12,8 × 7,2 polegadas a 100 dpi onde se desenha
+            cada ecrã; as funções de desenho limpam-na e voltam a desenhar nela. Não deve ser
+            substituída depois da criação.
+        proc (subprocess.Popen): Processo do ffmpeg que recebe os fotogramas RGB pelo stdin e grava
+            o vídeo em H.264. Não deve ser alterado depois da criação.
+    """
 
     def __init__(self, path: Path, fps: int = FPS):
+        """Criar a figura e arrancar o ffmpeg, que vai gravar o vídeo em `path`.
+
+        Cria a pasta de `path` se não existir. O ffmpeg tem de estar no PATH.
+
+        Args:
+            path (Path): Ficheiro de vídeo a gravar, ex. `.mp4`; é substituído se já existir.
+                Unidade:
+                sem unidade. Intervalo: qualquer caminho onde se possa escrever.
+            fps (int): Fotogramas por segundo. Unidade: fotogramas por segundo. Intervalo: inteiro >
+                0.
+
+        Raises:
+            FileNotFoundError: Se o executável `ffmpeg` não for encontrado.
+        """
         import matplotlib
 
         matplotlib.use("Agg")
@@ -114,12 +202,23 @@ class Video:
         )
 
     def hold(self, seconds: float) -> None:
+        """Manter o ecrã atual no vídeo durante `seconds`, enviando o mesmo fotograma ao ffmpeg.
+
+        Args:
+            seconds (float): Duração. Unidade: segundos. Intervalo: real ≥ 0; envia
+                `round(seconds * fps)` fotogramas, com um mínimo de 1.
+        """
         self.fig.canvas.draw()
         frame = np.asarray(self.fig.canvas.buffer_rgba())[..., :3].tobytes()
         for _ in range(max(1, round(seconds * self.fps))):
             self.proc.stdin.write(frame)
 
     def close(self) -> None:
+        """Fechar a entrada do ffmpeg, esperar que acabe de gravar o vídeo e fechar a figura.
+
+        Raises:
+            RuntimeError: Se o ffmpeg terminar com código diferente de 0 (a figura fica por fechar).
+        """
         self.proc.stdin.close()
         if self.proc.wait() != 0:
             raise RuntimeError("ffmpeg falhou a escrever o vídeo")
@@ -127,6 +226,19 @@ class Video:
 
 
 def card_slide(video: Video, title: str, lines: list[str], seconds: float) -> None:
+    """Desenhar um cartão de texto em fundo verde e mantê-lo no vídeo durante `seconds`.
+
+    Args:
+        video (Video): Vídeo onde desenhar. Unidade: sem unidade. Intervalo: um `Video` ainda
+            aberto.
+        title (str): Título, a negrito no topo. Unidade: sem unidade. Intervalo: qualquer string
+            que caiba numa linha.
+        lines (list[str]): Linhas centradas por baixo do título, de cima para baixo. Unidade: sem
+            unidade. Intervalo: lista de strings; cada linha desce 7,5% da altura, por isso só cabem
+            cerca de 8.
+        seconds (float): Tempo no ecrã. Unidade: segundos. Intervalo: real ≥ 0 (pelo menos 1
+            fotograma).
+    """
     fig = video.fig
     fig.clf()
     fig.patch.set_facecolor("#0b3d2e")
@@ -137,7 +249,19 @@ def card_slide(video: Video, title: str, lines: list[str], seconds: float) -> No
 
 
 def pick_hands(env) -> list[int]:
-    """Seeds de três mãos que ensinam coisas diferentes: 12–16 contra dealer fraco, 12–16 contra forte, soma baixa."""
+    """Escolher as seeds de três mãos que mostram decisões diferentes, para as repetir em cada fase.
+
+    Percorre as seeds a partir de 0 e procura, um tipo de cada vez e por esta ordem, uma mão sem ás
+    usável com: soma 12–16 contra dealer fraco (2–6), soma 12–16 contra dealer forte (7–10 ou ás) e
+    soma ≤ 11.
+
+    Args:
+        env (gym.Env): Ambiente onde as mãos vão ser jogadas; é reiniciado uma vez por seed testada.
+            Unidade: sem unidade. Intervalo: ambiente cujo `unwrapped` seja um `BlackjackEnv`.
+
+    Returns:
+        list[int]: Três seeds (inteiros ≥ 0), pela ordem dos tipos acima.
+    """
 
     wanted = [
         lambda s, d: 12 <= s <= 16 and 2 <= d <= 6,
@@ -157,18 +281,62 @@ def pick_hands(env) -> list[int]:
 
 
 def hit_probability(model, obs: np.ndarray) -> float:
+    """Devolver a probabilidade que a rede do modelo dá a pedir carta numa observação.
+
+    Args:
+        model (BaseAlgorithm): Modelo cuja política tem `get_distribution`. Unidade: sem unidade.
+            Intervalo: PPO ou A2C.
+        obs (np.ndarray): Observação achatada do Blackjack original (one-hot de 45 posições), como o
+            ambiente a devolve. Unidade: sem unidade. Intervalo: observação válida de
+            `ENVS["original"]`.
+
+    Returns:
+        float: Probabilidade da ação 1 (pedir carta). Unidade: sem unidade. Intervalo: 0 a 1.
+    """
     obs_tensor, _ = model.policy.obs_to_tensor(obs)
     return float(model.policy.get_distribution(obs_tensor).distribution.probs[0, 1].detach())
 
 
 def evaluate(model, env, episodes: int) -> dict[str, float]:
-    """Mesma avaliação do resto do projeto: política determinística, mãos com a seed EVAL_SEED."""
+    """Avaliar a política determinística do modelo em mãos a partir da seed EVAL_SEED.
+
+    Como no resto do projeto, tabela a ação do modelo em todas as observações e joga com essa
+    tabela.
+
+    Args:
+        model (BaseAlgorithm): Modelo SB3 a avaliar. Unidade: sem unidade. Intervalo: qualquer
+            modelo treinado no Blackjack original.
+        env (gym.Env): Ambiente de avaliação. Unidade: sem unidade. Intervalo: ambiente com
+            `FlattenObservation` por fora, ex. `ENVS["original"]()`.
+        episodes (int): Mãos a jogar. Unidade: mãos. Intervalo: inteiro ≥ 1.
+
+    Returns:
+        dict[str, float]: `mean_return` e `std_return` (unidades de aposta por mão) e `win_rate`,
+            `draw_rate` e `loss_rate` (frações entre 0 e 1).
+
+    Raises:
+        ValueError: Se `env` não tiver `FlattenObservation` por fora, ou se `episodes` ≤ 0.
+    """
 
     table, _ = build_policy_table(env, model)
     return calculate_metrics(play_episodes(env, lambda obs: table[obs.tobytes()], episodes, EVAL_SEED))
 
 
 def hand_frame(video: Video, env, header: str, lines: list[tuple[str, str]], reveal: bool) -> None:
+    """Desenhar o ecrã de uma mão (imagem do jogo à esquerda, textos à direita), sem o gravar.
+
+    Args:
+        video (Video): Vídeo onde desenhar. Unidade: sem unidade. Intervalo: um `Video` ainda
+            aberto.
+        env (gym.Env): Ambiente com a mão em curso. Unidade: sem unidade. Intervalo: Blackjack com
+            `render_mode="rgb_array"`.
+        header (str): Cabeçalho; a primeira linha sai a negrito e cada linha seguinte com letra 4
+            pontos mais pequena. Unidade: sem unidade. Intervalo: string com até 4 linhas.
+        lines (list[tuple[str, str]]): Pares (texto, cor do matplotlib) escritos por baixo das mãos.
+            Unidade: sem unidade. Intervalo: lista curta; cada linha desce 6,5% da altura.
+        reveal (bool): Se verdadeiro, mostra a mão inteira do dealer no texto (ver `describe`).
+            Unidade: sem unidade. Intervalo: True ou False.
+    """
     fig = video.fig
     fig.clf()
     fig.patch.set_facecolor("white")
@@ -185,6 +353,26 @@ def hand_frame(video: Video, env, header: str, lines: list[tuple[str, str]], rev
 
 
 def play_shown_hand(video: Video, model, env, seed: int, header: str, optimal: dict) -> None:
+    """Jogar uma mão no vídeo, mostrando em cada decisão a escolha do agente e a jogada ótima.
+
+    Cada decisão fica 3 segundos no ecrã, com a probabilidade de pedir carta, a ação determinística
+    do agente e se coincide com a política ótima. O resultado, com o dealer à vista, fica 2,5
+    segundos.
+
+    Args:
+        video (Video): Vídeo onde desenhar. Unidade: sem unidade. Intervalo: um `Video` ainda
+            aberto.
+        model (BaseAlgorithm): Agente a mostrar. Unidade: sem unidade. Intervalo: PPO ou A2C (ver
+            `hit_probability`).
+        env (gym.Env): Blackjack original com `render_mode="rgb_array"`. Unidade: sem unidade.
+            Intervalo: ex. `ENVS["original"](render_mode="rgb_array")`.
+        seed (int): Seed da mão, ex. de `pick_hands`. Unidade: sem unidade. Intervalo: inteiro ≥ 0.
+        header (str): Cabeçalho dos ecrãs (ver `hand_frame`). Unidade: sem unidade. Intervalo:
+            string com até 4 linhas.
+        optimal (dict): Política de `optimal_policy.solve()`, `(soma, carta do dealer, ás usável,
+            can_double) -> ação`; usa-se a entrada `can_double = 0`. Unidade: sem unidade.
+            Intervalo: qualquer dicionário; estados em falta contam como parar.
+    """
     obs, _ = env.reset(seed=seed)
     done = False
     while not done:
@@ -208,7 +396,23 @@ def play_shown_hand(video: Video, model, env, seed: int, header: str, optimal: d
 
 
 def curve_slides(video: Video, stage_points: list[tuple[int, float]], optimal_return: float, stick_return: float) -> None:
-    """Curva das 5 seeds da Tarefa I (results/curves), desenhada aos poucos."""
+    """Desenhar aos poucos as curvas de aprendizagem do PPO no original e os pontos deste vídeo.
+
+    Lê `results/curves/original_ppo_s<0-9>.csv` a partir da pasta atual. Acrescenta um ponto de cada
+    curva por ecrã (0,25 segundos cada) e deixa o gráfico completo 6 segundos. Sem curvas, não
+    desenha nada.
+
+    Args:
+        video (Video): Vídeo onde desenhar. Unidade: sem unidade. Intervalo: um `Video` ainda
+            aberto.
+        stage_points (list[tuple[int, float]]): Pontos (passos de treino, retorno médio) do agente
+            deste vídeo, desenhados a laranja. Unidade: passos de treino e unidades de aposta por
+            mão. Intervalo: lista não vazia, passos ≥ 0 (o ponto em 0 é desenhado em 1).
+        optimal_return (float): Retorno da política ótima, linha verde. Unidade: unidades de aposta
+            por mão. Intervalo: qualquer real.
+        stick_return (float): Retorno de parar sempre, linha cinzenta. Unidade: unidades de aposta
+            por mão. Intervalo: qualquer real.
+    """
 
     curves = [pd.read_csv(p) for p in sorted(Path("results/curves").glob("original_ppo_s[0-9].csv"))]
     fig = video.fig
@@ -249,7 +453,30 @@ def curve_slides(video: Video, stage_points: list[tuple[int, float]], optimal_re
 
 
 def policy_slide(video: Video, model, env, optimal: dict) -> float:
-    """Mapa da política final contra a ótima, nas somas sem ás; devolve a concordância nos 280 estados."""
+    """Desenhar a política do agente ao lado da ótima e devolver a concordância entre as duas.
+
+    A concordância conta os 280 estados de decisão (`reachable_states`, com e sem ás usável); os
+    mapas só mostram as somas duras de 4 a 21 contra cada carta do dealer, com as diferenças a azul.
+    O ecrã fica 9 segundos no vídeo.
+
+    Args:
+        video (Video): Vídeo onde desenhar. Unidade: sem unidade. Intervalo: um `Video` ainda
+            aberto.
+        model (BaseAlgorithm): Agente treinado no original; `num_timesteps` aparece no título.
+            Unidade: sem unidade. Intervalo: qualquer modelo SB3 do original.
+        env (gym.Env): Blackjack original, usado para enumerar as observações. Unidade: sem unidade.
+            Intervalo: ambiente com `FlattenObservation` por fora.
+        optimal (dict): Política de `optimal_policy.solve()`; usa-se a entrada `can_double = 0`.
+            Unidade: sem unidade. Intervalo: qualquer dicionário; estados em falta contam como
+            parar.
+
+    Returns:
+        float: Fração dos 280 estados em que o agente escolhe a mesma ação que a política ótima.
+            Unidade: sem unidade. Intervalo: 0 a 1.
+
+    Raises:
+        ValueError: Se `env` não tiver `FlattenObservation` por fora.
+    """
 
     all_states, all_obs = enumerate_observations(env)
     index = {s: i for i, s in enumerate(all_states)}
@@ -293,7 +520,15 @@ def policy_slide(video: Video, model, env, optimal: dict) -> float:
 
 
 def project_line() -> list[str]:
-    """Resultado dos treinos finais da Tarefa I, para o vídeo não contradizer a apresentação."""
+    """Devolver a linha com o retorno médio dos treinos finais do PPO no original.
+
+    Lê `results/eval/original_ppo_s<0-9>.csv` a partir da pasta atual, para o vídeo não contradizer
+    a apresentação.
+
+    Returns:
+        list[str]: Uma linha com o número de treinos e a média dos seus `mean_return` (unidades de
+            aposta por mão), ou lista vazia se não houver ficheiros.
+    """
 
     evals = [pd.read_csv(p).iloc[0] for p in sorted(Path("results/eval").glob("original_ppo_s[0-9].csv"))]
     if not evals:
@@ -303,7 +538,32 @@ def project_line() -> list[str]:
 
 
 def make_video(out: Path, seed: int, stages=STAGES, eval_episodes: int = 50_000, model_out: Path | None = None) -> None:
-    """Treina um PPO no Blackjack original e grava o vídeo explicativo em `out`."""
+    """Treinar um PPO no Blackjack original e gravar em `out` o vídeo explicativo da aprendizagem.
+
+    O vídeo tem a introdução, a avaliação e as três mãos de `pick_hands` em cada fase de `stages`,
+    a curva de aprendizagem, a política final contra a ótima e o resumo. Lê `results/curves` e
+    `results/eval` a partir da pasta atual; se faltarem, a curva e a linha dos treinos finais ficam
+    de fora. Põe o pygame sem janela (`SDL_VIDEODRIVER=dummy`, se ainda não estiver definido) e o
+    torch com um só fio.
+
+    Args:
+        out (Path): Ficheiro de vídeo a gravar (H.264, 1280 × 720, 10 fotogramas por segundo).
+            Unidade: sem unidade. Intervalo: qualquer caminho onde se possa escrever; é substituído
+            se já existir.
+        seed (int): Seed do PPO. Unidade: sem unidade. Intervalo: inteiro ≥ 0.
+        stages (tuple[int, ...]): Momentos do treino em que o agente é mostrado. Unidade: passos de
+            treino. Intervalo: inteiros ≥ 0 por ordem crescente; o PPO treina em blocos de 2048
+            passos, por isso pode passar um pouco do pedido, e uma fase que não passe do total já
+            treinado repete o mesmo modelo.
+        eval_episodes (int): Mãos de cada avaliação (fases e "parar sempre"). Unidade: mãos.
+            Intervalo: inteiro ≥ 1.
+        model_out (Path | None): Onde gravar o PPO final (`.zip`), para usar no modo `human`; com
+            None não grava. Unidade: sem unidade. Intervalo: caminho de ficheiro ou None.
+
+    Raises:
+        FileNotFoundError: Se o executável `ffmpeg` não for encontrado.
+        RuntimeError: Se o ffmpeg falhar a escrever o vídeo.
+    """
 
     import torch
     from stable_baselines3 import PPO
@@ -369,6 +629,11 @@ def make_video(out: Path, seed: int, stages=STAGES, eval_episodes: int = 50_000,
 
 
 def main() -> None:
+    """Ler os argumentos da linha de comandos e correr o modo `human` (janela ao vivo) ou `video`.
+
+    Raises:
+        SystemExit: Se os argumentos forem inválidos ou, no modo `human`, se o modelo não existir.
+    """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="mode", required=True)
     live = sub.add_parser("human", help="janela ao vivo com o render do Gymnasium")

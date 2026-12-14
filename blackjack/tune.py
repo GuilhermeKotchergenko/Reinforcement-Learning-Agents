@@ -1,18 +1,6 @@
-"""Ajuste de hiperparâmetros (Tarefa G): um hiperparâmetro de cada vez em torno do padrão do SB3.
+"""Ajustar hiperparâmetros do SB3 um de cada vez (Tarefa G) e resumir os resultados em tabelas.
 
-Ao retomar, o script reconhece uma execução pelo nome do CSV e pelo número de mãos
-avaliadas. O orçamento de treino fica fora desta verificação e configurações diferentes
-de `confirm --ppo-hp`, `--dqn-hp` ou `--a2c-hp` partilham a tag `tune-chosen`. Use outro
-`--results-dir` quando mudar o orçamento ou a configuração escolhida.
-
-Comandos:
-    grid       treina e avalia a grelha (padrão + uma configuração por valor alternativo)
-    confirm    compara a configuração padrão com a escolhida noutro ambiente (ex.: double_down)
-    report     tabela média ± desvio por valor, com o p-valor de Welch contra o padrão
-    agreement  concordância da política com a basic strategy nos estados alcançáveis
-    curves     retorno da curva de aprendizagem em alguns pontos do treino, média das seeds
-
-Exemplos:
+Uso:
     .venv/bin/python -m blackjack.tune grid --jobs 8
     .venv/bin/python -m blackjack.tune confirm --env double_down --ppo-hp gamma=1.0
     .venv/bin/python -m blackjack.tune confirm --env double_down --ppo-alt ent_coef=0.01
@@ -78,7 +66,23 @@ TAG_PREFIX = "tune"
 
 @dataclass(frozen=True)
 class Run:
-    """Um treino do ajuste: ambiente, algoritmo, seed e os hiperparâmetros que mudam."""
+    """Um treino do ajuste: ambiente, algoritmo, seed e os hiperparâmetros que mudam.
+
+    É uma dataclass congelada: comparável e usável como chave de dicionário, o que permite
+    tirar execuções repetidas com `dict.fromkeys`.
+
+    Attributes:
+        env (str): Nome do ambiente, chave de ENVS. Só de leitura.
+        algo (str): Nome do algoritmo ("ppo", "dqn" ou "a2c"). Só de leitura.
+        seed (int): Seed do treino, inteiro ≥ 0. Só de leitura.
+        hp (str): "default", "chosen" ou o nome do hiperparâmetro alterado. Só de leitura.
+        value (str): Valor alternativo em texto; vazio no padrão; "k=v;k=v" no escolhido.
+            Só de leitura.
+        hyperparams (tuple[tuple[str, object], ...]): Pares (nome, valor) passados ao
+            construtor do algoritmo; vazio no padrão. Só de leitura.
+        tag (str): Tag da execução nos nomes dos ficheiros (ver `tag`). Só de leitura.
+        run_name (str): Nome da execução nos ficheiros de resultados. Só de leitura.
+    """
 
     env: str
     algo: str
@@ -89,6 +93,12 @@ class Run:
 
     @property
     def tag(self) -> str:
+        """Devolver a tag que distingue esta execução nos nomes dos ficheiros.
+
+        Returns:
+            str: "tune-default" ou "tune-chosen"; nos outros casos `tune-<hp>-<value>`, com
+                os "_" de `hp` trocados por "-", ex. "tune-learning-rate-0.001".
+        """
         if self.hp in ("default", "chosen"):
             return f"{TAG_PREFIX}-{self.hp}"
         # A tag não aceita "_" (separa os campos do nome): learning_rate -> learning-rate.
@@ -96,11 +106,37 @@ class Run:
 
     @property
     def run_name(self) -> str:
+        """Devolver o nome da execução, usado em todos os ficheiros de resultados e no log.
+
+        Returns:
+            str: `<env>_<algo>_s<seed>_<tag>` (ver `make_run_name`).
+
+        Raises:
+            ValueError: Se a tag tiver caracteres fora de letras, dígitos, "." e "-", ex. um
+                `value` como "1e+20".
+        """
         return make_run_name(self.env, self.algo, self.seed, self.tag)
 
 
 def grid_runs(env: str = "original", algos=tuple(GRID), seeds: int = 3) -> list[Run]:
-    """Configuração padrão mais uma por valor alternativo de GRID, para cada seed."""
+    """Montar as execuções da grelha: o padrão e uma por valor alternativo de GRID, por seed.
+
+    Args:
+        env (str): Ambiente onde treinar. Unidade: sem unidade. Intervalo: qualquer chave de
+            ENVS (não é validado aqui).
+        algos (Sequence[str]): Algoritmos a incluir. Unidade: sem unidade. Intervalo: chaves de
+            GRID ("ppo", "dqn", "a2c"), sem repetições.
+        seeds (int): Número de seeds; usa as seeds 0..seeds-1. Unidade: seeds. Intervalo:
+            inteiro; com valores ≤ 0 não há execuções.
+
+    Returns:
+        list[Run]: Para cada algoritmo, `seeds` execuções do padrão e `seeds` por cada valor
+            alternativo de GRID.
+
+    Raises:
+        ValueError: Se um algoritmo aparecer mais de uma vez em `algos`.
+        KeyError: Se um algoritmo de `algos` não for uma chave de GRID.
+    """
 
     if len(set(algos)) != len(algos):
         raise ValueError("Cada algoritmo só pode aparecer uma vez em --algos.")
@@ -122,11 +158,28 @@ def confirm_runs(
     seeds: int = 3,
     alternatives: dict[str, dict] | None = None,
 ) -> list[Run]:
-    """Padrão contra a configuração escolhida no `original`, noutro ambiente.
+    """Montar as execuções que comparam, noutro ambiente, o padrão com a configuração escolhida.
 
-    Um algoritmo sem nenhum valor escolhido fora do padrão não tem o que confirmar e fica de fora.
-    `alternatives` acrescenta valores explícitos, cada um comparado sozinho com o padrão (como na
-    grelha): serve quando a escolhida é a própria configuração padrão.
+    Um algoritmo sem nenhum valor escolhido fora do padrão não tem nada a confirmar e fica de
+    fora. `alternatives` acrescenta valores explícitos, cada um comparado sozinho com o padrão
+    (como na grelha): serve quando a escolhida é a própria configuração padrão. O padrão de
+    cada algoritmo e seed aparece uma só vez na lista.
+
+    Args:
+        env (str): Ambiente onde confirmar. Unidade: sem unidade. Intervalo: qualquer chave de
+            ENVS (não é validado aqui).
+        chosen (dict[str, dict]): Algoritmo -> {hiperparâmetro: valor} escolhidos, treinados
+            juntos numa execução "chosen". Unidade: sem unidade. Intervalo: valores
+            hasheáveis; um dicionário vazio deixa o algoritmo de fora.
+        seeds (int): Número de seeds; usa as seeds 0..seeds-1. Unidade: seeds. Intervalo:
+            inteiro; com valores ≤ 0 não há execuções.
+        alternatives (dict[str, dict] | None): Algoritmo -> {hiperparâmetro: valor}, cada par
+            treinado sozinho. Unidade: sem unidade. Intervalo: valores hasheáveis, ou None
+            para nenhum.
+
+    Returns:
+        list[Run]: Execuções sem repetições, pela ordem em que foram geradas; vazia se não
+            houver nada a confirmar.
     """
 
     runs = []
@@ -150,10 +203,31 @@ def confirm_runs(
 
 
 def eval_path(results_dir: Path, run: Run) -> Path:
+    """Devolver o caminho do CSV de avaliação de uma execução.
+
+    Args:
+        results_dir (Path): Pasta dos resultados. Unidade: sem unidade. Intervalo: qualquer
+            caminho.
+        run (Run): Execução. Unidade: sem unidade. Intervalo: qualquer `Run` com tag válida.
+
+    Returns:
+        Path: `results_dir/eval/<run_name>.csv` (pode não existir).
+    """
     return results_dir / "eval" / f"{run.run_name}.csv"
 
 
 def read_eval(results_dir: Path, run: Run) -> dict | None:
+    """Ler a primeira linha do CSV de avaliação de uma execução, se existir.
+
+    Args:
+        results_dir (Path): Pasta dos resultados. Unidade: sem unidade. Intervalo: qualquer
+            caminho.
+        run (Run): Execução. Unidade: sem unidade. Intervalo: qualquer `Run` com tag válida.
+
+    Returns:
+        dict | None: Coluna -> valor em texto (ex. "episodes", "mean_return"), ou None se o
+            ficheiro não existir ou não tiver linhas.
+    """
     path = eval_path(results_dir, run)
     if not path.exists():
         return None
@@ -163,14 +237,37 @@ def read_eval(results_dir: Path, run: Run) -> dict | None:
 
 
 def is_done(results_dir: Path, run: Run, episodes: int) -> bool:
-    """Já treinado e avaliado com o mesmo número de mãos (permite retomar um ajuste interrompido)."""
+    """Indicar se a execução já foi treinada e avaliada, para retomar um ajuste interrompido.
+
+    A execução é reconhecida só pelo nome do CSV de avaliação e pelo número de mãos avaliadas.
+    O orçamento de treino fica fora desta verificação, e configurações diferentes de
+    `confirm --ppo-hp`, `--dqn-hp` ou `--a2c-hp` partilham a tag `tune-chosen`: use outro
+    `--results-dir` quando mudar o orçamento ou a configuração escolhida.
+
+    Args:
+        results_dir (Path): Pasta dos resultados. Unidade: sem unidade. Intervalo: qualquer
+            caminho.
+        run (Run): Execução. Unidade: sem unidade. Intervalo: qualquer `Run` com tag válida.
+        episodes (int): Número de mãos de avaliação pedido. Unidade: mãos. Intervalo:
+            inteiro ≥ 1.
+
+    Returns:
+        bool: True se o CSV de avaliação existir e tiver `episodes` igual ao pedido.
+    """
 
     row = read_eval(results_dir, run)
     return row is not None and int(row["episodes"]) == episodes
 
 
 def redirect_output(log_path: Path) -> None:
-    """Passa a saída deste processo para o seu log."""
+    """Redirecionar o stdout e o stderr deste processo para um ficheiro de log.
+
+    Cria a pasta do log se faltar e apaga o conteúdo anterior do ficheiro.
+
+    Args:
+        log_path (Path): Ficheiro de log. Unidade: sem unidade. Intervalo: qualquer caminho
+            com permissão de escrita.
+    """
 
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log = open(log_path, "w", encoding="utf-8")
@@ -180,7 +277,25 @@ def redirect_output(log_path: Path) -> None:
 
 
 def run_one(run: Run, timesteps: int, episodes: int, results_dir: Path, log_dir: Path) -> str:
-    """Treina e avalia uma execução. Corre num processo próprio, com a saída no seu log."""
+    """Treinar e avaliar uma execução, com a saída do processo no seu log.
+
+    Feita para correr num processo próprio (ver `run_parallel`), porque redireciona o stdout e
+    o stderr do processo inteiro para `log_dir/<run_name>.log`.
+
+    Args:
+        run (Run): Execução a treinar. Unidade: sem unidade. Intervalo: qualquer `Run` com
+            tag válida.
+        timesteps (int): Orçamento de treino. Unidade: passos de treino. Intervalo:
+            inteiro ≥ 1.
+        episodes (int): Mãos jogadas na avaliação final. Unidade: mãos. Intervalo:
+            inteiro ≥ 1.
+        results_dir (Path): Pasta dos resultados (modelos, curvas, avaliação). Unidade: sem
+            unidade. Intervalo: qualquer caminho.
+        log_dir (Path): Pasta dos logs. Unidade: sem unidade. Intervalo: qualquer caminho.
+
+    Returns:
+        str: O `run_name` da execução.
+    """
 
     redirect_output(log_dir / f"{run.run_name}.log")
 
@@ -197,10 +312,29 @@ def run_one(run: Run, timesteps: int, episodes: int, results_dir: Path, log_dir:
 
 
 def run_parallel(pending: list, worker, args: tuple, jobs: int, log_dir: Path, status) -> list:
-    """Corre `worker(tarefa, *args)` para cada tarefa, `jobs` de cada vez, e devolve as que falharam.
+    """Correr `worker(tarefa, *args)` para cada tarefa em processos novos, `jobs` de cada vez.
 
-    Cada tarefa tem um `run_name`, que dá o nome ao log. `status(tarefa)` devolve o texto a mostrar
-    quando ela acaba.
+    Cada tarefa corre num processo criado com "spawn", um por tarefa. Uma tarefa que falha não
+    para as outras. Ao fim de cada uma, mostra o progresso e o tempo estimado em falta.
+
+    Args:
+        pending (list): Tarefas a correr, cada uma com um atributo `run_name` (dá o nome ao
+            log). Unidade: sem unidade. Intervalo: qualquer lista; vazia não faz nada.
+        worker (Callable): Função chamada como `worker(tarefa, *args)` noutro processo.
+            Unidade: sem unidade. Intervalo: função de nível de módulo (tem de passar por
+            pickle).
+        args (tuple): Argumentos extra passados a `worker` depois da tarefa. Unidade: sem
+            unidade. Intervalo: valores que passem por pickle.
+        jobs (int): Número máximo de processos em simultâneo. Unidade: processos. Intervalo:
+            inteiro ≥ 1.
+        log_dir (Path): Pasta dos logs, só usada na mensagem de falha. Unidade: sem unidade.
+            Intervalo: qualquer caminho.
+        status (Callable): `status(tarefa)` devolve o texto a mostrar quando a tarefa acaba
+            bem. Unidade: sem unidade. Intervalo: qualquer função que aceite uma tarefa.
+
+    Returns:
+        list: Tarefas cujo `worker` ou `status` lançou uma exceção; vazia se todas correram
+            bem.
     """
 
     failed = []
@@ -238,7 +372,27 @@ def run_all(
     results_dir: Path,
     log_dir: Path,
 ) -> list[Run]:
-    """Corre as execuções em paralelo, `jobs` de cada vez, e devolve as que falharam."""
+    """Treinar e avaliar em paralelo as execuções que ainda não estão feitas.
+
+    Salta as execuções para as quais `is_done` é True e corre as restantes com `run_one`,
+    `jobs` de cada vez.
+
+    Args:
+        runs (list[Run]): Execuções pedidas. Unidade: sem unidade. Intervalo: qualquer lista.
+        timesteps (int): Orçamento de treino de cada execução. Unidade: passos de treino.
+            Intervalo: inteiro ≥ 1.
+        episodes (int): Mãos jogadas na avaliação final de cada modelo. Unidade: mãos.
+            Intervalo: inteiro ≥ 1.
+        jobs (int): Número máximo de treinos em simultâneo. Unidade: processos. Intervalo:
+            inteiro ≥ 1.
+        results_dir (Path): Pasta dos resultados. Unidade: sem unidade. Intervalo: qualquer
+            caminho.
+        log_dir (Path): Pasta dos logs de cada treino. Unidade: sem unidade. Intervalo:
+            qualquer caminho.
+
+    Returns:
+        list[Run]: Execuções que falharam; vazia se todas correram bem.
+    """
 
     pending = [run for run in runs if not is_done(results_dir, run, episodes)]
     skipped = len(runs) - len(pending)
@@ -255,10 +409,20 @@ def run_all(
 
 
 def update_tuning_csv(results_dir: Path, runs: list[Run]) -> Path:
-    """Grava `results/tuning.csv` a partir dos ficheiros de `results/eval/` das execuções dadas.
+    """Gravar `tuning.csv` com o `mean_return` de cada execução, lido de `eval/`.
 
-    Só o processo principal escreve, depois de todos os treinos acabarem. Linhas de chamadas
-    anteriores (ex.: o grid, ao correr o confirm) ficam; uma execução repetida substitui a sua linha.
+    O `main` chama-a no processo principal, depois de todos os treinos acabarem. Linhas de
+    chamadas anteriores (ex.: o grid, ao correr o confirm) ficam; uma execução repetida
+    substitui a sua linha. Execuções sem CSV de avaliação ficam de fora.
+
+    Args:
+        results_dir (Path): Pasta dos resultados, onde estão `eval/` e `tuning.csv`. Unidade:
+            sem unidade. Intervalo: qualquer caminho.
+        runs (list[Run]): Execuções a acrescentar ou atualizar. Unidade: sem unidade.
+            Intervalo: qualquer lista.
+
+    Returns:
+        Path: Caminho de `results_dir/tuning.csv`.
     """
 
     path = results_dir / "tuning.csv"
@@ -287,7 +451,18 @@ def update_tuning_csv(results_dir: Path, runs: list[Run]) -> Path:
 
 
 def _beta_continued_fraction(a: float, b: float, x: float) -> float:
-    """Fração contínua da função beta incompleta (método de Lentz)."""
+    """Calcular a fração contínua da função beta incompleta pelo método de Lentz.
+
+    Para com uma tolerância relativa de 1e-14 ou ao fim de 299 iterações.
+
+    Args:
+        a (float): Primeiro parâmetro da beta. Unidade: sem unidade. Intervalo: real > 0.
+        b (float): Segundo parâmetro da beta. Unidade: sem unidade. Intervalo: real > 0.
+        x (float): Ponto de avaliação. Unidade: sem unidade. Intervalo: 0 < x < 1.
+
+    Returns:
+        float: Valor da fração contínua, usado por `regularized_incomplete_beta`.
+    """
 
     tiny = 1e-300
     c, d = 1.0, 1.0 - (a + b) * x / (a + 1.0)
@@ -309,7 +484,19 @@ def _beta_continued_fraction(a: float, b: float, x: float) -> float:
 
 
 def regularized_incomplete_beta(a: float, b: float, x: float) -> float:
-    """I_x(a, b), usada para a cauda da distribuição t de Student (o scipy não está nas dependências)."""
+    """Calcular a beta incompleta regularizada I_x(a, b), para a cauda da t de Student.
+
+    Existe porque o scipy não está nas dependências.
+
+    Args:
+        a (float): Primeiro parâmetro. Unidade: sem unidade. Intervalo: real > 0.
+        b (float): Segundo parâmetro. Unidade: sem unidade. Intervalo: real > 0.
+        x (float): Ponto de avaliação. Unidade: sem unidade. Intervalo: qualquer real; ≤ 0
+            devolve 0 e ≥ 1 devolve 1.
+
+    Returns:
+        float: I_x(a, b), entre 0 e 1.
+    """
 
     if x <= 0:
         return 0.0
@@ -322,7 +509,19 @@ def regularized_incomplete_beta(a: float, b: float, x: float) -> float:
 
 
 def mean_std(values: list[float]) -> tuple[float, float]:
-    """Média e desvio-padrão amostral (n - 1)."""
+    """Calcular a média e o desvio-padrão amostral (com n - 1) de uma lista de valores.
+
+    Args:
+        values (list[float]): Valores. Unidade: a dos valores (ex. unidades de aposta).
+            Intervalo: lista não vazia de reais.
+
+    Returns:
+        tuple[float, float]: (média, desvio-padrão), na unidade dos valores; o desvio é NaN
+            com menos de 2 valores.
+
+    Raises:
+        ZeroDivisionError: Se `values` estiver vazia.
+    """
 
     mean = sum(values) / len(values)
     if len(values) < 2:
@@ -331,10 +530,19 @@ def mean_std(values: list[float]) -> tuple[float, float]:
 
 
 def welch_t_test(a: list[float], b: list[float]) -> tuple[float, float, float]:
-    """Teste t de Welch (bilateral) entre duas amostras, ex.: médias por seed de duas configurações.
+    """Aplicar o teste t de Welch bilateral a duas amostras, ex. médias por seed de 2 configurações.
+
+    Args:
+        a (list[float]): Amostra de referência (ex. o padrão). Unidade: a dos valores (ex.
+            unidades de aposta). Intervalo: lista de reais; com menos de 2 não há teste.
+        b (list[float]): Amostra comparada (ex. a alternativa). Unidade: a mesma de `a`.
+            Intervalo: lista de reais; com menos de 2 não há teste.
 
     Returns:
-        (t, graus de liberdade, p-valor), com t > 0 quando `b` tem média maior que `a`.
+        tuple[float, float, float]: (t, graus de liberdade, p-valor entre 0 e 1), com t > 0
+            quando `b` tem média maior que `a`. Tudo NaN se alguma amostra tiver menos de 2
+            valores; se as duas variâncias forem 0, t e graus de liberdade são NaN e o
+            p-valor é 1.0 com médias iguais ou 0.0 com médias diferentes.
     """
 
     if len(a) < 2 or len(b) < 2:
@@ -356,6 +564,18 @@ def welch_t_test(a: list[float], b: list[float]) -> tuple[float, float, float]:
 
 
 def read_tuning(results_dir: Path) -> list[dict]:
+    """Ler todas as linhas de `tuning.csv`.
+
+    Args:
+        results_dir (Path): Pasta dos resultados. Unidade: sem unidade. Intervalo: qualquer
+            caminho.
+
+    Returns:
+        list[dict]: Uma linha por execução, com as colunas de TUNING_COLUMNS em texto.
+
+    Raises:
+        FileNotFoundError: Se `results_dir/tuning.csv` não existir.
+    """
     path = results_dir / "tuning.csv"
     if not path.exists():
         raise FileNotFoundError(f"{path} não existe: corra primeiro o comando grid")
@@ -364,7 +584,18 @@ def read_tuning(results_dir: Path) -> list[dict]:
 
 
 def group_returns(rows: list[dict], env: str) -> dict[tuple[str, str, str], list[float]]:
-    """(algo, hp, value) -> lista de mean_return, uma por seed."""
+    """Agrupar o `mean_return` das linhas de um ambiente por configuração.
+
+    Args:
+        rows (list[dict]): Linhas de `tuning.csv` (ver `read_tuning`). Unidade: sem unidade.
+            Intervalo: qualquer lista dessas linhas.
+        env (str): Ambiente a filtrar. Unidade: sem unidade. Intervalo: qualquer string;
+            sem linhas correspondentes devolve um dicionário vazio.
+
+    Returns:
+        dict[tuple[str, str, str], list[float]]: (algo, hp, value) -> lista de `mean_return`,
+            uma por seed, em unidades de aposta por mão.
+    """
 
     groups: dict[tuple[str, str, str], list[float]] = {}
     for row in rows:
@@ -374,10 +605,25 @@ def group_returns(rows: list[dict], env: str) -> dict[tuple[str, str, str], list
 
 
 def report(results_dir: Path, env: str, alpha: float = 0.05) -> str:
-    """Tabela em markdown: média ± desvio por configuração, diferença e p-valor contra o padrão.
+    """Montar a tabela em markdown com média ± desvio, diferença e p-valor contra o padrão.
 
-    Critério (decidido para a Tarefa G): fica o padrão, a menos que a alternativa seja melhor
-    com p < alpha no t de Welch sobre as médias por seed.
+    Critério (decidido para a Tarefa G): fica o padrão, a menos que a alternativa tenha média
+    maior e p < alpha no t de Welch sobre as médias por seed. Algoritmos sem linhas do padrão
+    ficam de fora.
+
+    Args:
+        results_dir (Path): Pasta dos resultados, com `tuning.csv`. Unidade: sem unidade.
+            Intervalo: qualquer caminho.
+        env (str): Ambiente do relatório. Unidade: sem unidade. Intervalo: qualquer chave de
+            ENVS presente em `tuning.csv`.
+        alpha (float): Nível de significância. Unidade: probabilidade. Intervalo: 0 < alpha < 1.
+
+    Returns:
+        str: Tabela em markdown, com a diferença contra o padrão em pontos percentuais
+            (centésimas de unidade de aposta por mão).
+
+    Raises:
+        FileNotFoundError: Se `results_dir/tuning.csv` não existir.
     """
 
     groups = group_returns(read_tuning(results_dir), env)
@@ -409,7 +655,14 @@ def report(results_dir: Path, env: str, alpha: float = 0.05) -> str:
 
 
 def reachable_states():
-    """Os 280 estados em que o jogador decide: soma dura 4–21 e soma com ás usável 12–21, × 10 cartas do dealer."""
+    """Gerar os 280 estados em que o jogador decide, para medir a concordância com a basic strategy.
+
+    São as somas duras 4–21 e as somas com ás usável 12–21, cada uma × 10 cartas do dealer.
+
+    Yields:
+        tuple[int, int, int]: (soma do jogador 4–21, carta visível do dealer 1–10 com ás = 1,
+            ás usável 0 ou 1).
+    """
 
     for usable_ace, sums in ((0, range(4, 22)), (1, range(12, 22))):
         for player_sum in sums:
@@ -418,7 +671,20 @@ def reachable_states():
 
 
 def basic_strategy_agreement(policy_csv: Path) -> dict[int, float]:
-    """Fração dos estados alcançáveis em que a política coincide com a basic strategy, por ás usável."""
+    """Medir a fração dos estados alcançáveis em que a política coincide com a basic strategy.
+
+    Args:
+        policy_csv (Path): CSV da política com as colunas `player_sum`, `dealer_card`,
+            `usable_ace` e `action`. Unidade: sem unidade. Intervalo: ficheiro de
+            `results/policies/` do ambiente original.
+
+    Returns:
+        dict[int, float]: Ás usável (0 ou 1) -> fração de concordância, entre 0 e 1.
+
+    Raises:
+        FileNotFoundError: Se `policy_csv` não existir.
+        KeyError: Se o CSV não tiver algum dos 280 estados de `reachable_states`.
+    """
 
     with policy_csv.open(encoding="utf-8") as file:
         actions = {
@@ -432,7 +698,25 @@ def basic_strategy_agreement(policy_csv: Path) -> dict[int, float]:
 
 
 def agreement(results_dir: Path, env: str = "original") -> str:
-    """Concordância com a basic strategy, média das seeds, para o padrão e a melhor configuração de cada algoritmo."""
+    """Montar a tabela em markdown da concordância com a basic strategy, média das seeds.
+
+    Para cada algoritmo mostra o padrão e a configuração com maior média de `mean_return`
+    (que pode ser o próprio padrão).
+
+    Args:
+        results_dir (Path): Pasta dos resultados, com `tuning.csv` e `policies/`. Unidade: sem
+            unidade. Intervalo: qualquer caminho.
+        env (str): Ambiente. Unidade: sem unidade. Intervalo: só "original".
+
+    Returns:
+        str: Tabela em markdown com a média do retorno e a concordância (em %) sem e com
+            ás usável.
+
+    Raises:
+        ValueError: Se `env` não for "original".
+        FileNotFoundError: Se faltar `tuning.csv` ou o CSV da política de alguma seed.
+        KeyError: Se o CSV de uma política não tiver algum dos 280 estados alcançáveis.
+    """
 
     if env != "original":
         raise ValueError("A concordância com a estratégia básica só está definida para o ambiente original.")
@@ -469,7 +753,21 @@ def agreement(results_dir: Path, env: str = "original") -> str:
 
 
 def curve_value_at(curve_csv: Path, timesteps: int) -> float | None:
-    """Retorno da curva no último ponto avaliado até `timesteps` passos (None se não houver nenhum)."""
+    """Ler o retorno da curva de aprendizagem no último ponto até `timesteps` passos.
+
+    Args:
+        curve_csv (Path): CSV da curva com as colunas `timesteps` e `mean_return`. Unidade:
+            sem unidade. Intervalo: ficheiro de `results/curves/`.
+        timesteps (int): Limite superior dos pontos considerados. Unidade: passos de treino.
+            Intervalo: inteiro ≥ 0.
+
+    Returns:
+        float | None: `mean_return` desse ponto, em unidades de aposta por mão, ou None se
+            nenhum ponto tiver `timesteps` ≤ ao pedido.
+
+    Raises:
+        FileNotFoundError: Se `curve_csv` não existir.
+    """
 
     value = None
     with curve_csv.open(encoding="utf-8") as file:
@@ -480,10 +778,26 @@ def curve_value_at(curve_csv: Path, timesteps: int) -> float | None:
 
 
 def curves(results_dir: Path, env: str, points: list[int]) -> str:
-    """Tabela em markdown: retorno da curva de aprendizagem em cada ponto, média ± desvio das seeds.
+    """Montar a tabela em markdown do retorno da curva de aprendizagem em cada ponto pedido.
 
     A curva é a avaliação periódica do train.py (10 mil mãos por ponto, política determinística),
     por isso cada ponto tem um erro padrão de ~1 p.p. por seed: só diferenças grandes contam.
+    Seeds sem curva ou sem ponto até ao limite ficam de fora; uma célula sem nenhuma mostra "—".
+
+    Args:
+        results_dir (Path): Pasta dos resultados, com `tuning.csv` e `curves/`. Unidade: sem
+            unidade. Intervalo: qualquer caminho.
+        env (str): Ambiente da tabela. Unidade: sem unidade. Intervalo: qualquer chave de
+            ENVS presente em `tuning.csv`.
+        points (list[int]): Pontos do treino a mostrar, um por coluna. Unidade: passos de
+            treino. Intervalo: inteiros ≥ 0.
+
+    Returns:
+        str: Tabela em markdown, com média ± desvio das seeds (só a média se houver uma).
+
+    Raises:
+        FileNotFoundError: Se `results_dir/tuning.csv` não existir.
+        ValueError: Se `tuning.csv` tiver um algoritmo que não seja chave de GRID.
     """
 
     rows = [r for r in read_tuning(results_dir) if r["env"] == env]
@@ -524,12 +838,44 @@ def curves(results_dir: Path, env: str, points: list[int]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Executar um comando do ajuste a partir da linha de comandos.
+
+    Comandos:
+        grid       treina e avalia a grelha (padrão + uma configuração por valor alternativo)
+        confirm    compara a configuração padrão com a escolhida noutro ambiente (ex.: double_down)
+        report     tabela média ± desvio por valor, com o p-valor de Welch contra o padrão
+        agreement  concordância da política com a basic strategy nos estados alcançáveis
+        curves     retorno da curva de aprendizagem em alguns pontos do treino, média das seeds
+
+    `grid` e `confirm` atualizam `tuning.csv` no fim; os outros só imprimem uma tabela.
+
+    Args:
+        argv (list[str] | None): Argumentos da linha de comandos, sem o nome do programa.
+            Unidade: sem unidade. Intervalo: qualquer lista; None usa `sys.argv[1:]`.
+
+    Returns:
+        int: Código de saída: 0 se correu bem, 1 se algum treino falhou.
+
+    Raises:
+        SystemExit: Se os argumentos forem inválidos, `--jobs`, `--seeds`, `--timesteps` ou
+            `--episodes` for menor que 1, um `--<algo>-hp`/`--<algo>-alt` não tiver a forma
+            chave=valor, ou o `confirm` não tiver nada a confirmar.
+        FileNotFoundError: Se `report`, `agreement` ou `curves` não encontrarem `tuning.csv`.
+    """
     from blackjack.train import parse_hp
 
     parser = argparse.ArgumentParser(description="Ajuste de hiperparâmetros (Tarefa G).")
     commands = parser.add_subparsers(dest="command", required=True)
 
     def add_run_args(sub):
+        """Acrescentar a um subcomando os argumentos comuns de treino e avaliação.
+
+        Acrescenta `--seeds`, `--timesteps`, `--episodes`, `--jobs` e `--results-dir`.
+
+        Args:
+            sub (argparse.ArgumentParser): Parser do subcomando (`grid` ou `confirm`).
+                Unidade: sem unidade. Intervalo: qualquer parser sem estes argumentos.
+        """
         sub.add_argument("--seeds", type=int, default=3, help="seeds 0..N-1 (padrão 3)")
         sub.add_argument("--timesteps", type=int, default=200000)
         sub.add_argument("--episodes", type=int, default=1000000, help="mãos de avaliação por modelo")
