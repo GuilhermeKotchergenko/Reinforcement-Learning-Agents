@@ -2,6 +2,13 @@
 
 Customizar o `Blackjack-v1` do Gymnasium, treinar um agente com Stable-Baselines3 e comparar com o ambiente original. Enunciado: [sigarra/Assignment 2 Description.pdf](sigarra/Assignment%202%20Description.pdf).
 
+## Entregáveis
+
+| Entregável | Onde |
+|---|---|
+| Código-fonte, documentado | [blackjack/](blackjack/) (pacote Python; cada módulo, classe e função tem docstring). Como correr: secções [Setup](#setup) e [Como correr](#como-correr) |
+| Apresentação (PDF) | [deliverables/apresentacao.pdf](deliverables/apresentacao.pdf) |
+
 ## Estado do projeto
 
 Concluído (13/12/2026), grupo PL3_WG03. Falta só ensaiar a apresentação.
@@ -10,7 +17,7 @@ Concluído (13/12/2026), grupo PL3_WG03. Falta só ensaiar a apresentação.
 - **Algoritmos:** PPO, A2C e DQN, com 5 seeds cada e 200 mil passos por treino.
 - **Resultados:** hipóteses, números e limites em [docs/resultados.md](docs/resultados.md).
 
-**Apresentação:** [slides (pptx)](docs/apresentacao.pptx), [slides (pdf)](docs/apresentacao.pdf), [guião e perguntas prováveis](docs/guiao-apresentacao.md), [vídeo do agente a jogar](docs/video-agente.mp4) e [vídeo explicativo da aprendizagem](docs/video-aprendizagem.mp4).
+**Apresentação:** [slides (pptx)](docs/apresentacao.pptx), [slides (pdf)](deliverables/apresentacao.pdf), [guião e perguntas prováveis](docs/guiao-apresentacao.md), [vídeo do agente a jogar](docs/video-agente.mp4) e [vídeo explicativo da aprendizagem](docs/video-aprendizagem.mp4).
 
 ## Setup
 
@@ -68,7 +75,8 @@ O vídeo já gerado está em [docs/video-aprendizagem.mp4](docs/video-aprendizag
 | Pasta | Conteúdo |
 |---|---|
 | `blackjack/` | código: ambientes (`envs.py` junta-os em `make_env`), treino e avaliação (`train.py`, `evaluate.py`, `tune.py`), experiências finais (`run_all.py`) e leitura dos resultados (`analysis.py`) |
-| `docs/` | apresentação, resultados, figuras, decisões e plano ([plano](docs/plano-customizacoes.md), [algoritmos](docs/escolha-algoritmo.md), [hiperparâmetros](docs/hiperparametros.md)) |
+| `deliverables/` | o que se entrega: a apresentação em PDF |
+| `docs/` | apresentação (pptx), resultados, figuras, decisões e plano ([plano](docs/plano-customizacoes.md), [algoritmos](docs/escolha-algoritmo.md), [hiperparâmetros](docs/hiperparametros.md)) |
 | `tests/` | testes |
 | `notebooks/` | `resultados.ipynb`: tabelas e gráficos finais |
 | `results/` | saídas dos treinos. No git estão só os CSVs que o notebook lê; modelos, logs e ficheiros do ajuste (`tune-*`) ficam de fora |

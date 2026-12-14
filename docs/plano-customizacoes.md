@@ -2,7 +2,7 @@
 
 Onze tarefas, cada uma para um agente. A **Tarefa 0** (pipeline de treino e avaliação) e as **Tarefas A–D** (ambientes) podem rodar em paralelo: os ambientes não dependem do pipeline para serem testados. As **Tarefas E** (desafios), **G** (hiperparâmetros) e **H** (referência ótima) mexem no `train.py` ou no `evaluate.py`, então só começam depois que a Tarefa 0 estiver na `main`. A **Tarefa F** (contar sem ser pego) reaproveita o sapato da Tarefa D e a política ótima com double down da Tarefa H, então só começa depois das duas; a Etapa 4 dela também precisa da Tarefa 0. A **Tarefa J** (terceiro algoritmo) mexe no `train.py` e no `tune.py`, então só começa depois das Tarefas 0 e G.
 
-**Ordem de prioridade:** o enunciado fica coberto com cinco tarefas: **0 → C → G → J → I** (pipeline, uma customização, hiperparâmetros, terceiro algoritmo, apresentação). Essas vêm primeiro, até `docs/apresentacao.pdf` existir. A, B, H, E, D e F entram depois, nessa ordem, conforme sobrar tempo; cada uma acrescenta um ambiente à comparação da Tarefa I.
+**Ordem de prioridade:** o enunciado fica coberto com cinco tarefas: **0 → C → G → J → I** (pipeline, uma customização, hiperparâmetros, terceiro algoritmo, apresentação). Essas vêm primeiro, até `deliverables/apresentacao.pdf` existir. A, B, H, E, D e F entram depois, nessa ordem, conforme sobrar tempo; cada uma acrescenta um ambiente à comparação da Tarefa I.
 
 | Tarefa | Entrega | Tempo estimado | Depende de |
 | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ Onze tarefas, cada uma para um agente. A **Tarefa 0** (pipeline de treino e aval
 | G. Ajuste de hiperparâmetros | `blackjack/tune.py`, `docs/hiperparametros.md` | ~meio dia | Tarefa 0 |
 | H. Referência ótima por programação dinâmica | `blackjack/optimal_policy.py` | ~2h | Tarefa 0 |
 | J. Terceiro algoritmo (A2C) | `"a2c"` em `train.py` e `tune.py`, `docs/escolha-algoritmo.md`, `docs/hiperparametros.md` | ~meio dia (1–2h de código; o resto é máquina rodando) | Tarefas 0 e G |
-| I. Experimentos finais, gráficos e apresentação | `blackjack/run_all.py`, `notebooks/resultados.ipynb`, `docs/resultados.md`, `docs/apresentacao.pdf` | ~1 dia (maior parte é máquina rodando) | Tarefas 0 e J + ambientes na `main` |
+| I. Experimentos finais, gráficos e apresentação | `blackjack/run_all.py`, `notebooks/resultados.ipynb`, `docs/resultados.md`, `deliverables/apresentacao.pdf` | ~1 dia (maior parte é máquina rodando) | Tarefas 0 e J + ambientes na `main` |
 
 Para mandar um agente: *"Faça a Tarefa X de `docs/plano-customizacoes.md`. Leia antes a seção Convenções."*
 
@@ -542,7 +542,7 @@ Só começa depois que as Tarefas 0 e J e os ambientes escolhidos estiverem revi
 
 O enunciado pede uma apresentação que resuma os resultados. É a entrega final do trabalho.
 
-**Entregável:** `docs/apresentacao.pptx` (editável), `docs/apresentacao.pdf` (os slides exportados) e `docs/guiao-apresentacao.md` (guião e perguntas prováveis).
+**Entregável:** `docs/apresentacao.pptx` (editável), `deliverables/apresentacao.pdf` (os slides exportados) e `docs/guiao-apresentacao.md` (guião e perguntas prováveis).
 
 **Regras oficiais da cadeira (12/12/2026; prevalecem sobre o resto desta etapa)**
 
