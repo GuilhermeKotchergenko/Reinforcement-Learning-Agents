@@ -14,3 +14,5 @@ ipykernel
 # executar o notebook de resultados sem abrir o Jupyter
 nbclient
 pytest
+# documentação HTML do código (deliverables/documentacao-api/)
+pdoc==16.0.0

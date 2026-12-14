@@ -7,6 +7,7 @@ Customizar o `Blackjack-v1` do Gymnasium, treinar um agente com Stable-Baselines
 | Entregável | Onde |
 |---|---|
 | Código-fonte, documentado | [blackjack/](blackjack/) (pacote Python; cada módulo, classe e função tem docstring). Como correr: secções [Setup](#setup) e [Como correr](#como-correr) |
+| Documentação do código (HTML) | [deliverables/documentacao-api/index.html](deliverables/documentacao-api/index.html): abrir no browser, a partir de um clone |
 | Apresentação (PDF) | [deliverables/apresentacao.pdf](deliverables/apresentacao.pdf) |
 
 ## Resumo
@@ -64,6 +65,12 @@ Os desafios da basic strategy (`results/references/s?/eval/original_basic_*_p*.c
 
 O vídeo já gerado está em [docs/apresentacao/video-aprendizagem.mp4](docs/apresentacao/video-aprendizagem.mp4). O modo vídeo precisa do `ffmpeg` instalado no sistema.
 
+**Documentação do código.** Volta a gerar o HTML a partir das docstrings, com os templates em português de `docs/pdoc/`:
+
+```bash
+.venv/bin/pdoc -d google -t docs/pdoc -o deliverables/documentacao-api blackjack
+```
+
 **Testes** (cerca de 10 minutos):
 
 ```bash
@@ -75,8 +82,8 @@ O vídeo já gerado está em [docs/apresentacao/video-aprendizagem.mp4](docs/apr
 | Pasta | Conteúdo |
 |---|---|
 | `blackjack/` | código: ambientes (`envs.py` junta-os em `make_env`), treino e avaliação (`train.py`, `evaluate.py`, `tune.py`), experiências finais (`run_all.py`) e leitura dos resultados (`analysis.py`) |
-| `deliverables/` | o que se entrega: a apresentação em PDF |
-| `docs/` | `apresentacao/`: slides editáveis, guião e vídeos; `figuras/`: gráficos gerados pelo notebook |
+| `deliverables/` | o que se entrega: a apresentação em PDF e a documentação do código em HTML |
+| `docs/` | `apresentacao/`: slides editáveis, guião e vídeos; `figuras/`: gráficos gerados pelo notebook; `pdoc/`: templates da documentação HTML |
 | `tests/` | testes |
 | `notebooks/` | `resultados.ipynb`: tabelas e gráficos finais |
 | `results/` | saídas dos treinos. No git estão só os CSVs que o notebook lê; modelos, logs e ficheiros do ajuste (`tune-*`) ficam de fora |

@@ -1,0 +1,11 @@
+/* O texto visível do botão de código-fonte vem do CSS do pdoc, não do HTML. */
+.view-source-button::before {
+    content: "Ver código";
+}
+/* Botão que mostra ou esconde valores por omissão longos. */
+.pdoc .view-value-button::before {
+    content: "mostrar";
+}
+.pdoc .view-value-toggle-state:checked ~ .view-value-button::before {
+    content: "esconder";
+}

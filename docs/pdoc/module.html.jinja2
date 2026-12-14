@@ -1,0 +1,71 @@
+{#- Página de cada módulo: o template default do pdoc com a interface em português e sem membros herdados. -#}
+{% extends "default/module.html.jinja2" %}
+{% block title %}{{ module.modulename }} — Referência{% endblock %}
+{% block module_list_link %}
+    {% set parentmodule = ".".join(module.modulename.split(".")[:-1]) %}
+    {% if parentmodule and parentmodule in all_modules %}
+        <a class="pdoc-button module-list-button" href="../{{ parentmodule.split(".")[-1] }}.html">
+            {% include "resources/box-arrow-in-left.svg" %}
+            &nbsp;
+            {{- parentmodule -}}
+        </a>
+    {% elif not root_module_name %}
+        <a class="pdoc-button module-list-button" href="{{ "../" * module.modulename.count(".") }}index.html">
+            {% include "resources/box-arrow-in-left.svg" %}
+            &nbsp;
+            Índice
+        </a>
+    {% endif %}
+{% endblock %}
+{% block search_box %}
+    {% if search and all_modules|length > 1 %}
+        <input type="search" placeholder="Pesquisar…" role="searchbox" aria-label="pesquisar"
+               pattern=".+" required>
+    {% endif %}
+{% endblock %}
+{% block nav_index %}
+    {% set index = module.docstring | to_markdown | to_html | attr("toc_html") %}
+    {% if index %}
+        <h2>Nesta página</h2>
+        {{ index | safe }}
+    {% endif %}
+{% endblock %}
+{% block nav_submodules %}
+    {% if module.submodules %}
+        <h2>Submódulos</h2>
+        <ul>
+            {% for submodule in module.submodules if is_public(submodule) | trim %}
+                <li>{{ submodule.taken_from | link(text=submodule.name) }}</li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+{% endblock %}
+{% block nav_members %}
+    {% if module.members %}
+        <h2>Referência</h2>
+        {{ nav_members(module.members.values()) }}
+    {% endif %}
+{% endblock %}
+{% block attribution %}
+    <a class="attribution" title="pdoc: gerador de documentação para Python" href="https://pdoc.dev" target="_blank">
+        feito com <span class="visually-hidden">pdoc</span><img
+            alt="logótipo do pdoc"
+            src="data:image/svg+xml,
+                    {%- filter urlencode %}{% include "resources/pdoc-logo.svg" %}{% endfilter %}"/>
+    </a>
+{% endblock %}
+{# Sem membros herdados: cada classe base já tem a sua própria página. #}
+{% macro inherited(cls) %}{% endmacro %}
+{% macro view_source_button(doc) %}
+    {% if show_source and doc.source %}
+        <label class="view-source-button" for="{{ doc.qualname or "mod-" + doc.name }}-view-source"><span>Ver código</span></label>
+    {% endif %}
+{% endmacro %}
+{# Os títulos das secções Google (Args, Returns, ...) são gerados pelo pdoc em inglês. #}
+{% macro docstring(var) %}
+    {% if var.docstring %}
+        <div class="docstring">{{ var.docstring | replace("@public", "") | to_markdown | to_html | linkify(namespace=var.qualname, shorten=False)
+            | replace("Arguments:", "Argumentos:") | replace("Returns:", "Devolve:") | replace("Raises:", "Exceções:")
+            | replace("Attributes:", "Atributos:") | replace("Yields:", "Produz:") }}</div>
+    {% endif %}
+{% endmacro %}
