@@ -18,7 +18,7 @@ Grupo PL3_WG03.
 - **Algoritmos:** PPO, A2C e DQN, com 5 seeds cada e 200 mil passos por treino.
 - **Resultados:** tabelas e gráficos em [notebooks/resultados.ipynb](notebooks/resultados.ipynb).
 
-**Material de apoio à apresentação** (em [docs/apresentacao/](docs/apresentacao/)): [slides editáveis (pptx)](docs/apresentacao/apresentacao.pptx), [guião e perguntas prováveis](docs/apresentacao/guiao-apresentacao.md), [vídeo do agente a jogar](docs/apresentacao/video-agente.mp4) e [vídeo explicativo da aprendizagem](docs/apresentacao/video-aprendizagem.mp4).
+**Material de apoio à apresentação** (em [docs/apresentacao/](docs/apresentacao/)): [slides editáveis (pptx)](docs/apresentacao/apresentacao.pptx) e [vídeo explicativo da aprendizagem](docs/apresentacao/video-aprendizagem.mp4).
 
 ## Setup
 
@@ -83,7 +83,7 @@ O vídeo já gerado está em [docs/apresentacao/video-aprendizagem.mp4](docs/apr
 |---|---|
 | `blackjack/` | código: ambientes (`envs.py` junta-os em `make_env`), treino e avaliação (`train.py`, `evaluate.py`, `tune.py`), experiências finais (`run_all.py`) e leitura dos resultados (`analysis.py`) |
 | `deliverables/` | o que se entrega: a apresentação em PDF e a documentação do código em HTML |
-| `docs/` | `apresentacao/`: slides editáveis, guião e vídeos; `figuras/`: gráficos gerados pelo notebook; `pdoc/`: templates da documentação HTML |
+| `docs/` | `apresentacao/`: slides editáveis e vídeo da aprendizagem; `figuras/`: gráficos gerados pelo notebook; `pdoc/`: templates da documentação HTML |
 | `tests/` | testes |
 | `notebooks/` | `resultados.ipynb`: tabelas e gráficos finais |
 | `results/` | saídas dos treinos. No git estão só os CSVs que o notebook lê; modelos, logs e ficheiros do ajuste (`tune-*`) ficam de fora |
